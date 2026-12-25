@@ -94,7 +94,8 @@ def compute_roc_and_auc(y_true: np.ndarray, scores: np.ndarray) -> tuple[np.ndar
     if len(np.unique(y)) < 2:
         raise ValueError("ROC/AUC requires both original (0) and anomaly (1) classes")
     clean_scores = _sanitize_scores_for_roc(scores)
-    fpr, tpr, thresholds = roc_curve(y, clean_scores)
+    # Keep all operating points (drop_intermediate=False) so collinear points at FPR == max_fpr are never dropped.
+    fpr, tpr, thresholds = roc_curve(y, clean_scores, drop_intermediate=False)
     auc = float(roc_auc_score(y, clean_scores))
     return fpr, tpr, thresholds, auc
 

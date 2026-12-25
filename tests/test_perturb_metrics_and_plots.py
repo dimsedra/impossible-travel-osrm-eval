@@ -94,6 +94,8 @@ def test_create_perturbed_working_copy_blocks_archive_writes_and_rewrites_exif(t
             new_timestamp_raw="2019:03:19 10:05:00",
             readonly_archive_root=archive_dir,
         )
+    # Guard must fire before creating any directory inside the read-only archive.
+    assert not (archive_dir / "nested").exists()
 
     out_jpg = create_perturbed_working_copy(
         source_photo_b=src_jpg,
@@ -122,7 +124,7 @@ def test_pipeline_end_to_end_with_stub_osrm_and_sha256_check(tmp_path: Path) -> 
     manifest_csv = tmp_path / "manifest.csv"
     pd.DataFrame(manifest_rows).to_csv(manifest_csv, index=False)
 
-    # Include one normal pair (dt=120s), one dt=1s pair (unshortenable), and one dt=0s pair
+    # Include one normal pair (dt=120s) and one dt=1s pair (unshortenable)
     pairs_df = pd.DataFrame(
         [
             {
@@ -298,6 +300,15 @@ def test_calibration_rule_freeze_evaluation_fpr_drift_and_plots(tmp_path: Path) 
     assert drift_report["frozen_tpr_valid_and_improved"] is False
     assert drift_report["matched_fpr5_tpr_claim_supported"] is False
     assert drift_report["claim_supported"] is False
+
+    # Regression test: collinear ROC points at FPR == 0.05 must not be dropped by sklearn.
+    # 40 negatives + 20 positives with operating points at (0.025, 0.25), (0.05, 0.50), (0.075, 0.75)
+    y_collinear = np.array([0] * 40 + [1] * 20)
+    s_collinear = np.array(
+        [10.0] * 1 + [8.0] * 1 + [6.0] * 1 + [1.0] * 37
+        + [10.0] * 5 + [8.0] * 5 + [6.0] * 5 + [1.0] * 5
+    )
+    assert tpr_at_max_fpr_from_roc(y_collinear, s_collinear, max_fpr=0.05) == pytest.approx(0.50)
 
     # Plot rendering smoke tests
     p1 = plot_roc_comparison(df, ">=1km", "Synthetic ROC", tmp_path / "roc.png")

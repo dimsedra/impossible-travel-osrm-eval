@@ -81,9 +81,10 @@ def create_perturbed_working_copy(
     readonly_archive_root: Path | None = None,
 ) -> Path:
     """Copy source_photo_b into an isolated working_dir and rewrite DateTimeOriginal via ExifTool."""
-    working_dir.mkdir(parents=True, exist_ok=True)
     target_path = (working_dir / output_filename).resolve()
+    _assert_outside_readonly_archive(working_dir, readonly_archive_root)
     _assert_outside_readonly_archive(target_path, readonly_archive_root)
+    working_dir.mkdir(parents=True, exist_ok=True)
 
     shutil.copy2(source_photo_b, target_path)
 
@@ -111,8 +112,10 @@ def batch_create_perturbed_working_copies(
 
     Each item is (source_photo_b, output_filename, new_timestamp_raw).
     """
-    working_dir.mkdir(parents=True, exist_ok=True)
     _assert_outside_readonly_archive(working_dir, readonly_archive_root)
+    for _, output_filename, _ in items:
+        _assert_outside_readonly_archive(working_dir / output_filename, readonly_archive_root)
+    working_dir.mkdir(parents=True, exist_ok=True)
     if not items:
         return []
 
