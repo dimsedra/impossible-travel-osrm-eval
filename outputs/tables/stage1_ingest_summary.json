@@ -1,0 +1,37 @@
+{
+  "archive_dir": "/home/eds/Pictures/archive",
+  "total_accepted_pilar1": 736,
+  "total_rejected_pilar1": 0,
+  "rejected_details": [],
+  "dropped_cross_day_pairs": [
+    "365.jpg -> 366.jpg"
+  ],
+  "day1_calibration": {
+    "split": "day1_calibration",
+    "total_pairs": 367,
+    "dt_positive_pairs": 366,
+    "dt_zero_pairs": 1,
+    "bands_dt_positive": {
+      "<200m": 230,
+      "200m-1km": 57,
+      "1-5km": 65,
+      ">=5km": 14
+    },
+    "ge_200m_dt_positive": 136,
+    "ge_1km_dt_positive": 79
+  },
+  "day2_test": {
+    "split": "day2_test",
+    "total_pairs": 367,
+    "dt_positive_pairs": 367,
+    "dt_zero_pairs": 0,
+    "bands_dt_positive": {
+      "<200m": 229,
+      "200m-1km": 70,
+      "1-5km": 49,
+      ">=5km": 19
+    },
+    "ge_200m_dt_positive": 138,
+    "ge_1km_dt_positive": 68
+  }
+}

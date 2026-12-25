@@ -1,0 +1,22 @@
+[project]
+name = "impossible-travel-osrm-eval"
+version = "0.1.0"
+description = "Empirical evaluation harness comparing OSRM road-route duration ratio against Haversine straight-line speed for impossible travel detection in terrestrial image metadata forensics."
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "matplotlib>=3.9.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "requests>=2.32.0",
+    "scikit-learn>=1.5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
