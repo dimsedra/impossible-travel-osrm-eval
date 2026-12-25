@@ -116,7 +116,7 @@ Keunggulan utama Haversine adalah sifatnya yang sangat cepat, deterministik, 100
 #### 2.3.2 Metode Usulan — Rasio Durasi Rute Jalan OSRM
 *Open Source Routing Machine* (OSRM) menghitung rute tercepat di atas graf jaringan jalan OpenStreetMap menggunakan profil kendaraan tertentu (dalam penelitian ini `car.lua` dengan algoritma *Multi-Level Dijkstra* / MLD). Dari hasil rute tersebut diambil estimasi durasi tempuh jalan raya $t_{\text{OSRM}}$ (`routes[0].duration` dalam detik) yang telah memperhitungkan kelokan jalan, arah lalu lintas, persimpangan, serta kelas kecepatan tiap ruas jalan.
 
-Metode usulan merumuskan skor **rasio durasi rute jalan** tanpa satuan (*multiplier*):
+Metode usulan merumuskan skor **rasio durasi rute jalan** tanpa satuan (*multiplier*) dengan $\Delta t_{\text{EXIF}}$ dinyatakan dalam satuan detik yang sama dengan $t_{\text{OSRM}}$:
 
 $$
 r_{\text{OSRM}} = \frac{t_{\text{OSRM}}}{\Delta t_{\text{EXIF}}}
@@ -197,7 +197,7 @@ Sebelum memasuki tahap eksperimen penuh, dilakukan audit baca-saja `exiftool` da
 | **Struktur Hari & Urutan** | Terbagi tepat 50/50 menjadi **Hari 1** (`2019-03-19`, 368 foto, Barat/Highlands) dan **Hari 2** (`2019-03-20`, 368 foto, Timur/Pesisir). Lima berkas (`731–735.jpg`) menyelip di luar urutan nama berkas; terdapat 4 anomali lonjakan alami (termasuk `082→083` dengan `Delta_t = 0 dtk`). | Menjadi dasar **split 50/50 per hari & koridor** (Subbab 3.4) serta pengurutan wajib berdasarkan `DateTimeOriginal` (nama berkas hanya sebagai *tie-breaker* bila `Delta_t = 0`). |
 | **Cakupan & Kelokan Jalan** | Cakupan OSRM **100% (735/735 pasangan)**, latensi median `0,41 ms` (`.osrm*` `595 MB` + `.osm.pbf` `316 MB`, RAM container `383,5 MiB`). Pada `>= 1,0 km` (`n = 147`), median *detour* `1,08x` (p90 `1,32x`, max `2,24x`); pada `>= 5,0 km` (`n = 33`), median `1,14x`. | Membuktikan adanya faktor jalan memutar nyata di DSTL dan memberi data awal Dimensi 2 (biaya praktis). |
 | **Kalibrasi & Pergeseran Koridor** | Pada `>= 1,0 km`, `r_OSRM` asli memiliki median `0,96x` dan p95 `1,41x` (Hari 1 p95 = `1,21x`, Hari 2 p95 = `1,57x`). | Membuktikan batas `1,0x` tidak boleh dipatok kaku—kalibrasi empiris wajib dilakukan di Hari 1, dan potensi *FPR drift* lintas koridor wajib dipantau di Hari 2. |
-| **Efek *Road Snapping* (`< 200 m`)** | Ditemukan **41 pasangan asli `< 200 m`** dengan *detour* semu `> 5x` karena `car.lua` menarik koordinat pejalan kaki ke ruas jalan mobil terpisah (misal `560→561` berjarak `19,2 m` menjadi rute `2.305 m`). | Alih-alih dibuang di awal, seluruh data dilaporkan apa adanya **sekaligus dirinci lintas pita jarak** (Subbab 3.4–3.5). |
+| **Efek *Road Snapping* (`< 200 m`) & Versi Peta** | Ditemukan **41 pasangan asli `< 200 m`** dengan *detour* semu `> 5x` karena `car.lua` menarik koordinat pejalan kaki ke ruas jalan mobil terpisah (misal `560→561` berjarak `19,2 m` menjadi rute `2.305 m` pada peta OSM Des 2026 vs `5,5 m` pada snapshot OSRM publik yang lebih lama). | Alih-alih dibuang di awal, seluruh data dilaporkan apa adanya **sekaligus dirinci lintas pita jarak** (Subbab 3.4–3.5), dan sensitivitas versi peta dicatat secara kualitatif sebagai bagian dari analisis *trade-off* Dimensi 2. |
 
 ---
 
@@ -218,7 +218,7 @@ Menindaklanjuti temuan audit pada Subbab 3.3, arsip dipisah berdasarkan hari dan
 | **Irisan Gabungan `>= 200 m` / `>= 1,0 km`** | `136` / `79` pasang | `138` / `68` pasang |
 
 #### 3.4.2 Pembentukan Data Anomali Bertingkat (6 Tingkat Kesulitan, Rasio 1 : 1)
-Untuk mencegah bias pemilihan titik (*cherry-picking*), pada direktori salinan kerja terpisah (*working copy*, arsip induk tetap 100% *read-only*), seluruh pasangan dalam-hari dengan `dt > 0` (`366` pasang di Kelompok A dan `367` pasang di Kelompok B—seimbang **1 : 1** antara pasangan asli dan anomali di setiap level dan setiap pita jarak) dibuatkan salinan anomalinya dengan memotong jeda `DateTimeOriginal` berkas kedua (`foto_j`) melalui `ExifTool` menggunakan formula deterministik $\Delta t_{\text{baru}} = \max(1, \lfloor \Delta t_{\text{asli}} \times \text{rasio} \rfloor)$ tanpa mengubah koordinat GPS. Penggunaan fungsi lantai (*floor*) memastikan jeda `2 detik` pada tingkat `75%` benar-benar menyusut menjadi `1 detik`.
+Untuk mencegah bias pemilihan titik (*cherry-picking*), pada direktori salinan kerja terpisah (*working copy*, arsip induk tetap 100% *read-only*), seluruh pasangan dalam-hari dengan `dt > 0` (`366` pasang di Kelompok A dan `367` pasang di Kelompok B—rasio **1 : 1** untuk seluruh pasangan `dt > 0`, sementara 1 pasangan `dt = 0` di Kelompok A tetap dipertahankan pada kelas asli dengan skor `+∞`) dibuatkan salinan anomalinya dengan memotong jeda `DateTimeOriginal` berkas kedua (`foto_j`) melalui `ExifTool` menggunakan formula deterministik $\Delta t_{\text{baru}} = \max(1, \lfloor \Delta t_{\text{asli}} \times \text{rasio} \rfloor)$ tanpa mengubah koordinat GPS. Penggunaan fungsi lantai (*floor*) memastikan jeda `2 detik` pada tingkat `75%` benar-benar menyusut menjadi `1 detik`.
 
 | Tingkat Gangguan | Sisa Jeda Waktu | Faktor Percepatan | Contoh pada Jeda Asli 10 Menit (`60 km/jam`) |
 | :--- | :---: | :---: | :--- |
