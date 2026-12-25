@@ -343,6 +343,7 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "pillow" },
     { name = "pytest" },
 ]
 
@@ -356,7 +357,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.3.0" }]
+dev = [
+    { name = "pillow", specifier = ">=10.0.0" },
+    { name = "pytest", specifier = ">=8.3.0" },
+]
 
 [[package]]
 name = "iniconfig"

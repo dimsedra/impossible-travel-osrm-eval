@@ -13,9 +13,9 @@ import pandas as pd
 from src.exif_ingest import EXIF_TIMESTAMP_FORMAT, compute_sha256
 from src.perturb import (
     PERTURBATION_LEVELS,
+    batch_create_perturbed_working_copies,
+    batch_read_datetime_original,
     compute_perturbed_timestamp,
-    create_perturbed_working_copy,
-    read_datetime_original,
 )
 from src.scoring import (
     OsrmClient,
@@ -48,12 +48,14 @@ def score_split_with_perturbations(
     readonly_archive_root: Path,
     levels: tuple[tuple[str, float], ...] = PERTURBATION_LEVELS,
     cleanup_working_copies: bool = True,
+    verbose: bool = True,
 ) -> tuple[pd.DataFrame, dict[str, Any]]:
     """Score original pairs and all 6 ExifTool perturbation levels for one split (Day 1 or Day 2).
 
     Road geometry is unchanged by timestamp perturbation, so each unique pair is queried once
     against local OSRM while recording exact per-pair latency and coverage. Every perturbed pair
-    is physically materialized via ExifTool in `working_root` and read back to verify the edit.
+    is physically materialized via batched ExifTool in `working_root` and read back with a strict
+    equality assertion to prove the edit landed.
     """
     haversine_latencies_ms: list[float] = []
     osrm_latencies_ms: list[float] = []
@@ -112,12 +114,15 @@ def score_split_with_perturbations(
         {k: v for k, v in r.items() if k != "photo_b_path"} for r in base_rows
     ]
 
+    perturbable_bases = [b for b in base_rows if b["delta_t_sec"] > 0.0]
+    unshortenable_counts_by_level: dict[str, int] = {}
+
     # Generate 1:1 mechanical ExifTool perturbations for all intra-day pairs with delta_t > 0.
     for level_name, keep_ratio in levels:
         level_dir = working_root / level_name
-        for base in base_rows:
-            if base["delta_t_sec"] <= 0.0:
-                continue
+        batch_items: list[tuple[Path, str, str]] = []
+        specs = []
+        for base in perturbable_bases:
             spec = compute_perturbed_timestamp(
                 photo_a_timestamp_raw=base["photo_a_timestamp"],
                 original_delta_t_sec=base["delta_t_sec"],
@@ -125,18 +130,30 @@ def score_split_with_perturbations(
                 keep_ratio=keep_ratio,
             )
             out_name = f"pair{base['pair_index']:04d}_{base['photo_b_filename']}"
-            perturbed_file = create_perturbed_working_copy(
-                source_photo_b=Path(base["photo_b_path"]),
-                working_dir=level_dir,
-                output_filename=out_name,
-                new_timestamp_raw=spec.new_photo_b_timestamp_raw,
-                readonly_archive_root=readonly_archive_root,
-            )
-            # Read back actual EXIF timestamp from the modified file as proof of real perturbation.
-            verified_ts_b_raw = read_datetime_original(perturbed_file)
+            batch_items.append((Path(base["photo_b_path"]), out_name, spec.new_photo_b_timestamp_raw))
+            specs.append((base, spec))
+
+        written_paths = batch_create_perturbed_working_copies(
+            items=batch_items,
+            working_dir=level_dir,
+            readonly_archive_root=readonly_archive_root,
+        )
+        readback_map = batch_read_datetime_original(written_paths)
+
+        unshortenable = 0
+        for (base, spec), written_path in zip(specs, written_paths):
+            verified_ts_b_raw = readback_map.get(written_path.resolve())
+            if verified_ts_b_raw != spec.new_photo_b_timestamp_raw:
+                raise RuntimeError(
+                    f"ExifTool readback mismatch on {written_path}: "
+                    f"expected {spec.new_photo_b_timestamp_raw!r}, got {verified_ts_b_raw!r}"
+                )
+
             ts_a = datetime.strptime(base["photo_a_timestamp"].split(".", 1)[0], EXIF_TIMESTAMP_FORMAT)
             ts_b = datetime.strptime(verified_ts_b_raw.split(".", 1)[0], EXIF_TIMESTAMP_FORMAT)
             actual_dt_sec = (ts_b - ts_a).total_seconds()
+            if actual_dt_sec >= base["delta_t_sec"]:
+                unshortenable += 1
 
             v_hav_p = haversine_speed_kmh(base["d_haversine_km"], actual_dt_sec)
             if base["osrm_ok"] and base["osrm_duration_sec"] is not None:
@@ -167,6 +184,13 @@ def score_split_with_perturbations(
                 }
             )
 
+        unshortenable_counts_by_level[level_name] = unshortenable
+        if verbose:
+            print(
+                f"[{level_name}] {len(specs)} pairs perturbed & verified "
+                f"(unshortenable dt==1s: {unshortenable})"
+            )
+
         if cleanup_working_copies and level_dir.exists():
             shutil.rmtree(level_dir)
 
@@ -176,6 +200,7 @@ def score_split_with_perturbations(
         "osrm_coverage_pct": (100.0 * osrm_success / n_pairs) if n_pairs else 0.0,
         "osrm_failure_count": len(osrm_failures),
         "osrm_failures": osrm_failures,
+        "unshortenable_dt1_pairs_by_level": unshortenable_counts_by_level,
         "haversine_latency": summarize_latency_ms(haversine_latencies_ms),
         "osrm_latency": summarize_latency_ms(osrm_latencies_ms),
     }

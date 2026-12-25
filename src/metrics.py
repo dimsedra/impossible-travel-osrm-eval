@@ -15,6 +15,7 @@ from sklearn.metrics import roc_auc_score, roc_curve
 from src.scoring import ALL_REPORTING_SLICES, CALIBRATION_SLICES
 
 DEFAULT_MAX_FPR = 0.05
+SUBTLE_MEDIUM_LEVELS = ("L1_75pct", "L2_60pct", "L3_50pct", "L4_40pct")
 
 
 @dataclass(frozen=True)
@@ -98,6 +99,23 @@ def compute_roc_and_auc(y_true: np.ndarray, scores: np.ndarray) -> tuple[np.ndar
     return fpr, tpr, thresholds, auc
 
 
+def tpr_at_max_fpr_from_roc(
+    y_true: np.ndarray,
+    scores: np.ndarray,
+    max_fpr: float = DEFAULT_MAX_FPR,
+) -> float:
+    """Return the highest TPR achievable at FPR <= max_fpr directly from the ROC curve.
+
+    This threshold-free matched-FPR metric complements the frozen Day 1 threshold so that
+    cross-day corridor FPR drift cannot inflate one referee's apparent Detection Rate.
+    """
+    fpr, tpr, _, _ = compute_roc_and_auc(y_true, scores)
+    valid = fpr <= max_fpr + 1e-12
+    if not np.any(valid):
+        return 0.0
+    return float(np.max(tpr[valid]))
+
+
 def calibrate_threshold_at_max_fpr(
     original_scores: np.ndarray,
     anomaly_scores: np.ndarray,
@@ -105,10 +123,10 @@ def calibrate_threshold_at_max_fpr(
     referee: str,
     max_fpr: float = DEFAULT_MAX_FPR,
 ) -> OperatingPoint:
-    """Select the strictest threshold `T` (flagging `score >= T`) achieving FPR <= max_fpr on originals.
+    """Select the smallest original-distribution threshold `T` (flagging `score >= T`) with FPR <= max_fpr.
 
-    Candidate thresholds come from the unique finite original scores (plus next-above-max if needed)
-    so the chosen threshold is 100% deterministic and data-driven.
+    Candidates are drawn exclusively from unique finite original scores (never from anomaly
+    scores) to stay symmetric across referees and avoid overfitting `T` to Day 1 anomalies.
     """
     orig = np.asarray(original_scores, dtype=float)
     anom = np.asarray(anomaly_scores, dtype=float)
@@ -118,7 +136,6 @@ def calibrate_threshold_at_max_fpr(
         raise ValueError(f"NaN score encountered while calibrating {referee} on {slice_name!r}")
 
     finite_orig = orig[np.isfinite(orig)]
-    # Sort ascending; the smallest threshold with FPR <= max_fpr is the strictest (highest TPR).
     candidates = sorted(set(finite_orig.tolist()))
     if finite_orig.size > 0:
         candidates.append(float(np.max(finite_orig)) + 1e-9)
@@ -210,9 +227,10 @@ def evaluate_scored_dataset(
     rule_freeze: RuleFreeze,
     levels: list[str],
 ) -> pd.DataFrame:
-    """Compute ROC/AUC and frozen-threshold TPR/FPR across all slices and perturbation levels."""
+    """Compute ROC/AUC, matched low-FPR TPR, and frozen-threshold TPR/FPR across all slices & levels."""
     rows: list[dict[str, Any]] = []
     level_scopes = ["all_levels", *levels]
+    max_fpr = rule_freeze.max_fpr_target
 
     for slice_name in ALL_REPORTING_SLICES:
         sub_slice = filter_slice(scored_df, slice_name)
@@ -243,9 +261,14 @@ def evaluate_scored_dataset(
 
             combined = pd.concat([orig_slice, anom_slice], ignore_index=True)
             y_true = combined["label"].to_numpy()
+            hav_scores = combined["v_haversine_kmh"].to_numpy()
+            osrm_scores = combined["r_osrm"].to_numpy()
 
-            _, _, _, hav_auc = compute_roc_and_auc(y_true, combined["v_haversine_kmh"].to_numpy())
-            _, _, _, osrm_auc = compute_roc_and_auc(y_true, combined["r_osrm"].to_numpy())
+            _, _, _, hav_auc = compute_roc_and_auc(y_true, hav_scores)
+            _, _, _, osrm_auc = compute_roc_and_auc(y_true, osrm_scores)
+
+            matched_tpr_hav = tpr_at_max_fpr_from_roc(y_true, hav_scores, max_fpr=max_fpr)
+            matched_tpr_osrm = tpr_at_max_fpr_from_roc(y_true, osrm_scores, max_fpr=max_fpr)
 
             hav_op = evaluate_at_threshold(
                 orig_slice["v_haversine_kmh"].to_numpy(),
@@ -268,6 +291,9 @@ def evaluate_scored_dataset(
                     "auc_haversine": hav_auc,
                     "auc_osrm": osrm_auc,
                     "delta_auc": osrm_auc - hav_auc,
+                    "tpr_at_matched_fpr5_haversine": matched_tpr_hav,
+                    "tpr_at_matched_fpr5_osrm": matched_tpr_osrm,
+                    "delta_tpr_at_matched_fpr5": matched_tpr_osrm - matched_tpr_hav,
                     "threshold_haversine_kmh": hav_t,
                     "threshold_osrm_ratio": osrm_t,
                     "fpr_haversine": hav_op["fpr"],
@@ -281,8 +307,15 @@ def evaluate_scored_dataset(
     return pd.DataFrame(rows)
 
 
-def check_falsification_condition(day2_summary_df: pd.DataFrame) -> dict[str, Any]:
-    """Evaluate the pre-registered falsification condition on Day 2 road-travel slices."""
+def check_falsification_condition(
+    day2_summary_df: pd.DataFrame,
+    max_fpr: float = DEFAULT_MAX_FPR,
+) -> dict[str, Any]:
+    """Evaluate the pre-registered falsification condition on Day 2 without being fooled by FPR drift.
+
+    Checks both AUC and matched low-FPR TPR (`tpr_at_matched_fpr5`) on `all_levels` as well as
+    subtle-to-medium levels (L1-L4), while explicitly reporting frozen Day 1 threshold FPR drift.
+    """
     report: dict[str, Any] = {}
     for slice_name in CALIBRATION_SLICES:
         row_df = day2_summary_df[
@@ -291,19 +324,56 @@ def check_falsification_condition(day2_summary_df: pd.DataFrame) -> dict[str, An
         if row_df.empty:
             continue
         row = row_df.iloc[0]
+
         auc_improved = bool(row["auc_osrm"] > row["auc_haversine"])
-        tpr_improved = bool(row["tpr_osrm"] > row["tpr_haversine"])
+        matched_tpr_improved = bool(
+            row["tpr_at_matched_fpr5_osrm"] > row["tpr_at_matched_fpr5_haversine"]
+        )
+        frozen_osrm_fpr_drifted = bool(row["fpr_osrm"] > max_fpr + 1e-12)
+        frozen_hav_fpr_drifted = bool(row["fpr_haversine"] > max_fpr + 1e-12)
+        frozen_tpr_valid_and_improved = bool(
+            (not frozen_osrm_fpr_drifted) and (row["tpr_osrm"] > row["tpr_haversine"])
+        )
+
+        # Evaluate subtle-to-medium perturbation levels (L1-L4) individually
+        subtle_medium: dict[str, dict[str, Any]] = {}
+        for lvl in SUBTLE_MEDIUM_LEVELS:
+            lvl_df = day2_summary_df[
+                (day2_summary_df["slice"] == slice_name) & (day2_summary_df["level"] == lvl)
+            ]
+            if lvl_df.empty:
+                continue
+            lr = lvl_df.iloc[0]
+            subtle_medium[lvl] = {
+                "auc_haversine": float(lr["auc_haversine"]),
+                "auc_osrm": float(lr["auc_osrm"]),
+                "delta_auc": float(lr["delta_auc"]),
+                "tpr_at_matched_fpr5_haversine": float(lr["tpr_at_matched_fpr5_haversine"]),
+                "tpr_at_matched_fpr5_osrm": float(lr["tpr_at_matched_fpr5_osrm"]),
+                "delta_tpr_at_matched_fpr5": float(lr["delta_tpr_at_matched_fpr5"]),
+                "osrm_beats_haversine_auc": bool(lr["auc_osrm"] > lr["auc_haversine"]),
+                "osrm_beats_haversine_matched_fpr5": bool(
+                    lr["tpr_at_matched_fpr5_osrm"] > lr["tpr_at_matched_fpr5_haversine"]
+                ),
+            }
+
         report[slice_name] = {
             "auc_haversine": float(row["auc_haversine"]),
             "auc_osrm": float(row["auc_osrm"]),
             "delta_auc": float(row["delta_auc"]),
-            "tpr_haversine": float(row["tpr_haversine"]),
-            "tpr_osrm": float(row["tpr_osrm"]),
-            "delta_tpr": float(row["delta_tpr"]),
-            "fpr_haversine": float(row["fpr_haversine"]),
-            "fpr_osrm": float(row["fpr_osrm"]),
+            "tpr_at_matched_fpr5_haversine": float(row["tpr_at_matched_fpr5_haversine"]),
+            "tpr_at_matched_fpr5_osrm": float(row["tpr_at_matched_fpr5_osrm"]),
+            "delta_tpr_at_matched_fpr5": float(row["delta_tpr_at_matched_fpr5"]),
+            "frozen_fpr_haversine": float(row["fpr_haversine"]),
+            "frozen_tpr_haversine": float(row["tpr_haversine"]),
+            "frozen_fpr_osrm": float(row["fpr_osrm"]),
+            "frozen_tpr_osrm": float(row["tpr_osrm"]),
+            "frozen_osrm_fpr_drifted": frozen_osrm_fpr_drifted,
+            "frozen_haversine_fpr_drifted": frozen_hav_fpr_drifted,
+            "frozen_tpr_valid_and_improved": frozen_tpr_valid_and_improved,
             "auc_claim_supported": auc_improved,
-            "tpr_claim_supported": tpr_improved,
-            "claim_supported": auc_improved and tpr_improved,
+            "matched_fpr5_tpr_claim_supported": matched_tpr_improved,
+            "claim_supported": auc_improved and matched_tpr_improved,
+            "subtle_medium_levels": subtle_medium,
         }
     return report

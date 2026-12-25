@@ -51,7 +51,7 @@ def main() -> None:
 
     level_names = [name for name, _ in PERTURBATION_LEVELS]
     summary_df = evaluate_scored_dataset(scored_df, rule_freeze=rule_freeze, levels=level_names)
-    falsification = check_falsification_condition(summary_df)
+    falsification = check_falsification_condition(summary_df, max_fpr=rule_freeze.max_fpr_target)
     sha_check = verify_archive_sha256(args.tables_dir / "photos_manifest_sha256.csv")
     if not sha_check["all_intact"]:
         raise RuntimeError(f"Master archive integrity violated: {sha_check['mismatches']}")
