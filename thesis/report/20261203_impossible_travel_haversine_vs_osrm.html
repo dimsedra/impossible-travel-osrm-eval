@@ -132,6 +132,25 @@
     .pair-table td, .pair-table th { font-size: 0.79rem; padding: 0.48rem 0.6rem; }
     .roc-layout { display: grid; grid-template-columns: 1.45fr 1fr; gap: 1.25rem; align-items: start; }
     .svg-compare { width: 100%; height: 195px; display: block; }
+    .guide-box {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--info);
+      border-left: 4px solid var(--info);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.2rem;
+      margin-bottom: 1.15rem;
+    }
+    .guide-header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.6rem;
+      margin-bottom: 0.65rem;
+    }
+    .guide-step-title { font-size: 1rem; font-weight: 700; color: var(--text-main); margin-bottom: 0.35rem; }
+    .guide-step-body { font-size: 0.85rem; color: var(--text-muted); line-height: 1.6; margin-bottom: 0.8rem; }
+    .guide-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.6rem; }
     @media (max-width: 820px) {
       .roc-layout, .referee-grid { grid-template-columns: 1fr; }
     }
@@ -184,8 +203,24 @@
         <svg class="svg-compare" viewBox="0 0 880 195" preserveAspectRatio="xMidYMid meet" id="concept-svg"></svg>
       </div>
 
-      <h2>2. Simulator 2-Sweep Interaktif (Sumbu Gangguan × Sumbu Threshold)</h2>
-      <p>Di eksperimen nyata (Tahap 2 &amp; Tahap 3), kita <strong>tidak mengubah koordinat GPS</strong> agar bebas <em>cherry-picking</em>. Sebagai gantinya, <code>ExifTool</code> memotong jeda waktu <code>DateTimeOriginal</code> pada 100% pasangan (<code>dt &gt; 0</code>) ke <strong>6 tingkat kesulitan</strong>. Coba mainkan <strong>2 sumbu</strong> di bawah ini memakai sampel pasangan nyata DSTL dari hasil audit kita:</p>
+      <h2>2. Simulator 2-Sweep Interaktif (Ikuti 4 Langkah Terpandu di Bawah!)</h2>
+      <p>Supaya tidak bingung mulai dari mana, ikuti dulu <strong>1 alur kasus terpandu (4 langkah)</strong> di kotak biru bawah ini — klik <strong>Langkah 1 → 4</strong> untuk melihat sendiri bagaimana kedua wasit bekerja pada data nyata DSTL. Setelah itu kamu bebas menggeser slider atau tombolnya sendiri.</p>
+
+      <div class="guide-box" id="guided-walkthrough">
+        <div class="guide-header">
+          <span class="badge badge-info" id="guide-progress">LANGKAH 1 / 4</span>
+          <div class="pill-group" id="guide-step-pills"></div>
+        </div>
+        <div class="guide-step-title" id="guide-title">-</div>
+        <div class="guide-step-body" id="guide-body">-</div>
+        <div class="guide-actions">
+          <div style="font-size:0.76rem; color:var(--text-muted);" id="guide-focus-hint"></div>
+          <div class="pill-group">
+            <button class="pill-btn" id="guide-prev" onclick="stepGuide(-1)">&larr; Sebelumnya</button>
+            <button class="pill-btn active" id="guide-next" onclick="stepGuide(1)">Lanjut Langkah Berikutnya &rarr;</button>
+          </div>
+        </div>
+      </div>
 
       <div class="control-bar">
         <div class="control-row">
@@ -471,7 +506,78 @@ flowchart TD
 
     let activeLevelId = 'L3';
     let sliceMode = 'ge1km';
-    let selectedPairId = 'P3';
+    let selectedPairId = 'P1';
+    let activeGuideStep = 0;
+
+    const GUIDE_STEPS = [
+      {
+        pill: '1. Efek Jalan Tol',
+        title: 'Langkah 1: Kenapa Batas Wasit Lama Terpaksa Longgar?',
+        body: 'Perhatikan titik hijau paling kanan di <strong>Wasit Lama</strong>: itu pasangan asli <code>001.jpg → 002.jpg</code> di Tol M8 (<code>88,4 km/jam</code>). Karena perjalanan asli di tol memang secepat itu, Wasit Lama <strong>terpaksa</strong> memasang batas di <code>88 km/jam</code> agar tidak salah tuduh (FPR = 0%). Sebaliknya, <strong>Wasit Baru (OSRM)</strong> tahu itu jalan tol (rasionya cuma <code>1,20x</code>), jadi batasnya tetap bisa ketat di <code>1,45x</code>.',
+        hint: 'Fokus lihat: kotak Wasit Lama (88 km/j) vs Wasit Baru (1,45x) & inspektor 001 → 002 di bawah.',
+        slice: 'ge1km', level: 'L3', oldThresh: 88, newThresh: 1.45, pairId: 'P1'
+      },
+      {
+        pill: '2. Jalan Berkelok (L3)',
+        title: 'Langkah 2: Pemotongan Waktu 50% (L3) — Haversine Mulai Kecolongan!',
+        body: 'Sekarang lihat pasangan <code>131.jpg → 132.jpg</code> (jalan Highlands berkelok <code>1,93x</code> lebih panjang dari garis lurus) saat waktunya dipotong separuh (<code>210 dtk → 105 dtk</code>). Kecepatan garis lurusnya cuma <code>73,4 km/jam</code> — <strong>LOLOS</strong> dari batas <code>88 km/jam</code> Wasit Lama! Tapi OSRM langsung menangkapnya (<code>2,24x >= 1,45x</code>). Lihat skor di bawah: Wasit Lama cuma menangkap <strong>3/6 (50%)</strong>, sementara OSRM menangkap <strong>6/6 (100%)</strong>!',
+        hint: 'Fokus lihat: titik merah yang dilingkari putus-putus (lolos) di dot plot kiri, dan perbandingan TPR 50% vs 100%.',
+        slice: 'ge1km', level: 'L3', oldThresh: 88, newThresh: 1.45, pairId: 'P3'
+      },
+      {
+        pill: '3. Gangguan Halus (L1)',
+        title: 'Langkah 3: "Huruf Paling Kecil Tes Mata" — Pemotongan Halus 75% (L1)',
+        body: 'Sekarang kita uji gangguan paling halus: jeda waktu cuma dipotong 25% (sisa <code>75%</code>). Di sini perbedaan ketajamannya makin terasa: Wasit Lama hampir buta (hanya menangkap <strong>1/6</strong> anomali), sementara Wasit Baru masih menangkap <strong>4/6</strong> dengan <code>0%</code> salah tuduh. Inilah alasan skripsi kita memakai <strong>6 tingkat kesulitan</strong>, bukan cuma editan ekstrem!',
+        hint: 'Fokus lihat: kurva ROC di Bagian 3 — lihat jarak antara garis hijau (OSRM) dan garis kuning (Haversine).',
+        slice: 'ge1km', level: 'L1', oldThresh: 88, newThresh: 1.45, pairId: 'P2'
+      },
+      {
+        pill: '4. Realita < 200 m',
+        title: 'Langkah 4: Sisi Jujur OSRM — Apa yang Terjadi Jika Jarak Mikro (< 200 m) Dicampur?',
+        body: 'Sekarang kita nyalakan irisan <strong>Semua (Termasuk &lt; 200 m)</strong>. Lihat dua titik hijau (<code>409→410</code> jarak 10,8 m dan <code>560→561</code> jarak 19,2 m) yang langsung melonjak jauh ke kanan di Wasit Baru (<code>11,9x</code> dan <code>11,6x</code>) sehingga <strong>Salah Tuduh (FPR) naik jadi 25%</strong>! Itu terjadi karena profil mobil <code>car.lua</code> memaksa pejalan kaki putar blok. Inilah alasan kita melaporkan hasil <strong>per pita jarak</strong> dan mengunci batas <em>Rule Freeze</em> terpisah untuk <code>all</code>, <code>&gt;=200m</code>, dan <code>&gt;=1km</code>.',
+        hint: 'Fokus lihat: 2 titik hijau di kanan dot plot OSRM & keterangan di inspektor 409 → 410.',
+        slice: 'all', level: 'L3', oldThresh: 88, newThresh: 1.45, pairId: 'M1'
+      }
+    ];
+
+    function applyGuideStep(idx) {
+      activeGuideStep = Math.max(0, Math.min(GUIDE_STEPS.length - 1, idx));
+      const s = GUIDE_STEPS[activeGuideStep];
+      sliceMode = s.slice;
+      activeLevelId = s.level;
+      selectedPairId = s.pairId;
+      document.getElementById('old-slider').value = s.oldThresh;
+      document.getElementById('new-slider').value = s.newThresh;
+      document.getElementById('slice-1km').className = sliceMode === 'ge1km' ? 'pill-btn active' : 'pill-btn';
+      document.getElementById('slice-all').className = sliceMode === 'all' ? 'pill-btn warn-active' : 'pill-btn';
+      renderGuideBox();
+      renderAll();
+    }
+
+    function stepGuide(delta) {
+      applyGuideStep(activeGuideStep + delta);
+    }
+
+    function renderGuideBox() {
+      const s = GUIDE_STEPS[activeGuideStep];
+      document.getElementById('guide-progress').textContent = `LANGKAH ${activeGuideStep + 1} / ${GUIDE_STEPS.length}`;
+      document.getElementById('guide-title').textContent = s.title;
+      document.getElementById('guide-body').innerHTML = s.body;
+      document.getElementById('guide-focus-hint').textContent = s.hint;
+      document.getElementById('guide-prev').disabled = activeGuideStep === 0;
+      document.getElementById('guide-prev').style.opacity = activeGuideStep === 0 ? '0.45' : '1';
+      const nextBtn = document.getElementById('guide-next');
+      if (activeGuideStep === GUIDE_STEPS.length - 1) {
+        nextBtn.textContent = 'Ulang dari Langkah 1';
+        nextBtn.onclick = () => applyGuideStep(0);
+      } else {
+        nextBtn.textContent = 'Lanjut Langkah Berikutnya →';
+        nextBtn.onclick = () => stepGuide(1);
+      }
+      document.getElementById('guide-step-pills').innerHTML = GUIDE_STEPS.map((st, i) => `
+        <button class="pill-btn ${i === activeGuideStep ? 'active' : ''}" onclick="applyGuideStep(${i})">${st.pill}</button>
+      `).join('');
+    }
 
     function getActiveLevel() {
       return LEVELS.find((l) => l.id === activeLevelId) || LEVELS[2];
@@ -756,7 +862,7 @@ Delta_t_edit     : max(1, floor(${b.dtOrigSec} * ${lvl.ratio})) = ${dtPert} deti
     document.getElementById('new-slider').addEventListener('input', renderAll);
 
     initTheme();
-    renderAll();
+    applyGuideStep(0);
   </script>
 </body>
 </html>
