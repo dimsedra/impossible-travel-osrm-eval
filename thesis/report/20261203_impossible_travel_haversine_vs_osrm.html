@@ -1,0 +1,862 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Adu Wasit ExifSense: Haversine vs Durasi Rute OSRM (Lab Interaktif)</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="report.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      themeVariables: {
+        darkMode: true,
+        background: '#0c0c0e',
+        primaryColor: '#141417',
+        primaryTextColor: '#f0f0f2',
+        primaryBorderColor: '#222227',
+        lineColor: '#8e8e99',
+        secondaryColor: '#0c0c0e',
+        tertiaryColor: '#050505',
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+      }
+    });
+  </script>
+
+  <style>
+    .big-num {
+      font-size: 1.45rem;
+      font-weight: 700;
+      margin: 0.2rem 0;
+    }
+    .mini-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .referee-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(420px, 1fr));
+      gap: 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .ref-card {
+      background-color: var(--bg-surface);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 1.15rem 1.25rem;
+    }
+    .ref-card.old-ref {
+      border-top: 3px solid var(--warning);
+    }
+    .ref-card.new-ref {
+      border-top: 3px solid var(--success);
+    }
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin: 0.6rem 0 0.85rem 0;
+    }
+    .preset-btn {
+      background-color: var(--bg-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 0.3rem 0.6rem;
+      font-family: var(--font-main);
+      font-size: 0.76rem;
+      cursor: pointer;
+    }
+    .preset-btn:hover {
+      color: var(--text-main);
+      border-color: var(--info);
+    }
+    .slider-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      margin-bottom: 0.35rem;
+      font-size: 0.84rem;
+    }
+    .slider-head strong {
+      font-size: 1.05rem;
+    }
+    input[type="range"].full-slider {
+      width: 100%;
+      cursor: pointer;
+      accent-color: var(--info);
+    }
+    .score-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.6rem;
+      margin: 0.85rem 0;
+    }
+    .score-pill {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 0.55rem 0.7rem;
+    }
+    .score-pill .val {
+      font-size: 1.15rem;
+      font-weight: 700;
+    }
+    .score-pill .lbl {
+      font-size: 0.73rem;
+      color: var(--text-muted);
+    }
+    .dotplot-wrap {
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 0.5rem;
+      margin-top: 0.6rem;
+    }
+    .dotplot-svg {
+      width: 100%;
+      height: 118px;
+      display: block;
+    }
+    .legend-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.9rem;
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-top: 0.35rem;
+    }
+    .legend-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.35rem;
+    }
+    .dot-swatch {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .pair-table td, .pair-table th {
+      font-size: 0.8rem;
+      padding: 0.5rem 0.65rem;
+    }
+    .roc-layout {
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 1.25rem;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .roc-layout, .referee-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+    .svg-compare {
+      width: 100%;
+      height: 185px;
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <header>
+      <div class="header-top">
+        <div class="badge-group">
+          <span class="badge badge-success">FOKUS UTAMA SKRIPSI</span>
+          <span class="badge badge-info">IMPOSSIBLE TRAVEL</span>
+          <span class="badge">LIVE INTERACTIVE LAB</span>
+        </div>
+        <button id="theme-toggle" class="theme-toggle" onclick="toggleTheme()">[ LIGHT ]</button>
+      </div>
+      <h1>Adu Wasit ExifSense: Garis Lurus (Haversine) vs Durasi Rute Jalan (OSRM)</h1>
+      <div class="meta-bar">
+        <span><strong>DATE:</strong> 2026-12-03</span>
+        <span><strong>BASIS:</strong> Arahan Pak Juri Pebrianto (Threshold Sweep / Tes Mata &amp; Adu Wasit)</span>
+      </div>
+    </header>
+
+    <main>
+      <h2>1. Inti Ide dalam 30 Detik (Tanpa Jargon)</h2>
+      <p>Tujuan kita cuma satu: memeriksa apakah <strong>waktu di antara dua foto berurutan (Foto A -&gt; Foto B) terlalu singkat</strong> untuk ditempuh secara fisik di dunia nyata. Kalau waktunya lebih lama dari estimasi jalan (misal jalan santai atau macet), itu <strong>normal</strong>. Yang kita tangkap adalah kalau waktunya <strong>jauh lebih singkat dari waktu tempuh nyata</strong>.</p>
+
+      <div class="grid-3">
+        <div class="card">
+          <div class="mini-label">Wasit Lama (Baseline)</div>
+          <div class="big-num" style="color:var(--warning);">Garis Lurus (km/jam)</div>
+          <p style="margin-bottom:0; font-size:0.84rem; color:var(--text-muted);">Hanya menarik garis lurus di peta (Haversine) lalu membagi dengan selisih waktu EXIF. Tidak tahu mana jalan tol, mana sungai, mana jalan memutar.</p>
+        </div>
+        <div class="card">
+          <div class="mini-label">Wasit Baru (Usulan ExifSense)</div>
+          <div class="big-num" style="color:var(--success);">Rasio Durasi OSRM (x)</div>
+          <p style="margin-bottom:0; font-size:0.84rem; color:var(--text-muted);">Membandingkan <code>durasi rute jalan OSRM / selisih waktu EXIF</code>. Skor <code>1,0x</code> artinya pas sesuai estimasi jalan; <code>4,2x</code> artinya butuh 4,2 kali lebih cepat dari mobil normal.</p>
+        </div>
+        <div class="card">
+          <div class="mini-label">Cara Uji "Tes Mata"</div>
+          <div class="big-num" style="color:var(--info);">Geser Batas (ROC)</div>
+          <p style="margin-bottom:0; font-size:0.84rem; color:var(--text-muted);">Kita <strong>tidak menebak 1 angka batas di awal</strong>. Kita uji kedua wasit di banyak batas dari ketat sampai longgar, lalu batas terbaik keluar sendiri dari data.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="mini-label" style="margin-bottom:0.5rem;">Dari Tag Metadata EXIF Nyata ke Skor Kedua Wasit (Contoh: DSTL 2019 001.jpg -&gt; 002.jpg)</div>
+        <div class="grid-2" style="margin-bottom:0.85rem;">
+          <pre style="margin-bottom:0; font-size:0.78rem;"><code>// Foto A: 001.jpg (EXIF nyata DSTL 2019)
+DateTimeOriginal : "2019:03:19 10:51:33"
+GPSLatitude      : 55.86183
+GPSLongitude     : -4.41538
+Make / Model     : "LGE" / "Nexus 5X"
+
+// Foto B: 002.jpg (EXIF nyata DSTL 2019)
+DateTimeOriginal : "2019:03:19 10:57:03"
+GPSLatitude      : 55.84994
+GPSLongitude     : -4.28731
+Make / Model     : "Canon" / "EOS 5D Mark IV"</code></pre>
+          <pre style="margin-bottom:0; font-size:0.78rem;"><code>// 1. Selisih waktu dari EXIF (Delta t)
+Delta_t = B.DateTimeOriginal - A.DateTimeOriginal
+        = 10:57:03 - 10:51:33 = 330 detik (5,5 menit)
+
+// 2. Wasit Lama: Jarak lurus Haversine dari GPSLatitude/GPSLongitude
+d_Haversine = 8,10 km  --&gt;  8,10 km / (330/3600 jam) = 88,4 km/jam
+
+// 3. Wasit Baru: Durasi rute jalan dari OSRM (routes[0].duration)
+t_OSRM = 414 detik (6,9 menit di tol M8)
+Rasio  = t_OSRM / Delta_t = 414 / 330 = 1,25x (WAJAR!)</code></pre>
+        </div>
+        <div class="mini-label" style="margin-bottom:0.5rem;">Kenapa Garis Lurus Sering Tertipu, Sedangkan OSRM Tidak?</div>
+        <svg class="svg-compare" viewBox="0 0 880 185" preserveAspectRatio="xMidYMid meet" id="concept-svg"></svg>
+      </div>
+
+      <h2>2. Lab Interaktif "Tes Mata": Geser Sendiri Batas Kedua Wasit!</h2>
+      <p>Di bawah ini ada <strong>10 pasang foto nyata + simulasi</strong>: 5 pasang <strong>ASLI</strong> (termasuk 4 pasang nyata dari sampel DSTL 2019 Glasgow, termasuk jalur tol <code>001.jpg -&gt; 002.jpg</code> berkecepatan <code>88,4 km/jam</code>) dan 5 pasang <strong>ANOMALI</strong> (edit GPS/waktu dari ringan sampai ekstrem).</p>
+      <p><strong>Coba tugas kecil ini:</strong> geser slider <strong>Wasit Lama</strong> di kiri dan coba pisahkan semua titik <span style="color:var(--success); font-weight:700;">HIJAU (Asli)</span> dari titik <span style="color:var(--danger); font-weight:700;">MERAH (Anomali)</span> tanpa ada yang salah tuduh. Kamu akan melihat itu <strong>mustahil</strong> karena titiknya tumpang tindih! Lalu coba geser slider <strong>Wasit Baru (OSRM)</strong> di kanan ke sekitar <code>1,8x</code>.</p>
+
+      <div class="referee-grid">
+        <!-- WASIT LAMA -->
+        <div class="ref-card old-ref">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <strong style="color:var(--warning);">WASIT LAMA: Kecepatan Garis Lurus</strong>
+            <span class="badge badge-warning">BASELINE</span>
+          </div>
+          <div class="slider-head">
+            <span>Tuduh anomali jika kecepatan &gt;</span>
+            <strong id="old-thresh-label" style="color:var(--warning);">60 km/jam</strong>
+          </div>
+          <input type="range" id="old-slider" class="full-slider" min="10" max="850" step="5" value="60">
+          <div class="preset-row">
+            <button class="preset-btn" onclick="setOldThresh(45)">Ketat (45 km/jam)</button>
+            <button class="preset-btn" onclick="setOldThresh(100)">Sedang (100 km/jam)</button>
+            <button class="preset-btn" onclick="setOldThresh(800)">Ala Pesawat (800 km/jam)</button>
+          </div>
+
+          <div class="score-grid">
+            <div class="score-pill">
+              <div class="lbl">Anomali Tertangkap (Detection)</div>
+              <div class="val" id="old-tp" style="color:var(--success);">-</div>
+            </div>
+            <div class="score-pill">
+              <div class="lbl">Foto Asli Salah Tuduh (False Alarm)</div>
+              <div class="val" id="old-fp" style="color:var(--danger);">-</div>
+            </div>
+          </div>
+
+          <div class="dotplot-wrap">
+            <div style="font-size:0.74rem; color:var(--text-muted); margin-bottom:0.2rem;">Peta Sebaran Skor Wasit Lama (skala log km/jam)</div>
+            <svg id="old-dotplot" class="dotplot-svg" viewBox="0 0 420 118" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+
+        <!-- WASIT BARU -->
+        <div class="ref-card new-ref">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.5rem;">
+            <strong style="color:var(--success);">WASIT BARU: Rasio Durasi Rute OSRM</strong>
+            <span class="badge badge-success">USULAN EXIFSENSE</span>
+          </div>
+          <div class="slider-head">
+            <span>Tuduh anomali jika durasi OSRM / waktu EXIF &gt;</span>
+            <strong id="new-thresh-label" style="color:var(--success);">1.8x</strong>
+          </div>
+          <input type="range" id="new-slider" class="full-slider" min="0.4" max="10.0" step="0.1" value="1.8">
+          <div class="preset-row">
+            <button class="preset-btn" onclick="setNewThresh(1.0)">Ketat (1.0x pas OSRM)</button>
+            <button class="preset-btn" onclick="setNewThresh(1.8)">Celah Bersih (1.8x)</button>
+            <button class="preset-btn" onclick="setNewThresh(5.0)">Longgar (5.0x)</button>
+          </div>
+
+          <div class="score-grid">
+            <div class="score-pill">
+              <div class="lbl">Anomali Tertangkap (Detection)</div>
+              <div class="val" id="new-tp" style="color:var(--success);">-</div>
+            </div>
+            <div class="score-pill">
+              <div class="lbl">Foto Asli Salah Tuduh (False Alarm)</div>
+              <div class="val" id="new-fp" style="color:var(--danger);">-</div>
+            </div>
+          </div>
+
+          <div class="dotplot-wrap">
+            <div style="font-size:0.74rem; color:var(--text-muted); margin-bottom:0.2rem;">Peta Sebaran Skor Wasit Baru (skala log rasio OSRM)</div>
+            <svg id="new-dotplot" class="dotplot-svg" viewBox="0 0 420 118" preserveAspectRatio="xMidYMid meet"></svg>
+          </div>
+        </div>
+      </div>
+
+      <div class="legend-row" style="margin-bottom:1.25rem;">
+        <span class="legend-chip"><span class="dot-swatch" style="background:var(--success);"></span>Titik Hijau = Foto ASLI (seharusnya di KIRI garis batas)</span>
+        <span class="legend-chip"><span class="dot-swatch" style="background:var(--danger);"></span>Titik Merah = Foto ANOMALI (seharusnya di KANAN garis batas)</span>
+        <span class="legend-chip"><span style="display:inline-block; width:14px; height:2px; background:var(--info);"></span>Garis Putus-putus = Posisi Slider Batasmu Sekarang</span>
+      </div>
+
+      <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:0.6rem;">Klik baris mana saja di tabel bawah untuk melihat <strong>tag EXIF mentah</strong> (<code>DateTimeOriginal</code>, <code>GPSLatitude</code>, <code>GPSLongitude</code>, <code>Make/Model</code>) dan hitung-hitungan lengkapnya.</p>
+
+      <table class="pair-table">
+        <thead>
+          <tr>
+            <th>Pasang Foto</th>
+            <th>Status Asli</th>
+            <th>Delta DateTimeOriginal vs OSRM duration</th>
+            <th>Skor Wasit Lama</th>
+            <th>Putusan Lama</th>
+            <th>Skor Wasit Baru</th>
+            <th>Putusan Baru</th>
+          </tr>
+        </thead>
+        <tbody id="pairs-tbody"></tbody>
+      </table>
+
+      <div class="card" id="exif-inspector-box" style="margin-top:-0.5rem;"></div>
+
+      <h2>3. Grafik Kurva ROC Live (Maksud "Tes Mata" Pak Juri)</h2>
+      <p>Kurva ROC menggambar hasil menyapu <strong>semua kemungkinan angka batas</strong> dari paling ketat sampai paling longgar secara otomatis. Sumbu mendatar adalah <strong>Salah Tuduh (False Alarm)</strong> dan sumbu tegak adalah <strong>Anomali Tertangkap (Detection Rate)</strong>. Makin tinggi menempel ke <strong>pojok kiri atas (0% salah tuduh, 100% tertangkap)</strong>, makin hebat wasitnya.</p>
+
+      <div class="roc-layout">
+        <div class="chart-container" style="margin-bottom:0;">
+          <canvas id="roc-chart" height="280"></canvas>
+        </div>
+        <div class="card" style="margin-bottom:0;">
+          <div class="mini-label" style="margin-bottom:0.5rem;">Skor Keseluruhan (AUC = Luas Bawah Kurva)</div>
+          <div style="margin-bottom:0.9rem;">
+            <div style="font-size:0.82rem; color:var(--text-muted);">Wasit Lama (Haversine)</div>
+            <div class="big-num" id="old-auc" style="color:var(--warning);">-</div>
+          </div>
+          <div style="margin-bottom:0.9rem;">
+            <div style="font-size:0.82rem; color:var(--text-muted);">Wasit Baru (Durasi Rute OSRM)</div>
+            <div class="big-num" id="new-auc" style="color:var(--success);">-</div>
+          </div>
+          <div class="callout callout-info" style="margin-bottom:0; font-size:0.82rem;">
+            <strong>Cara membacanya:</strong> Coba geser kedua slider di atas sambil melihat <strong>titik bulat besar</strong> di grafik sebelah kiri. Titik itu menunjukkan posisimu sekarang di kurva. Angka batas terbaik adalah titik yang paling dekat ke pojok kiri atas!
+          </div>
+        </div>
+      </div>
+
+      <h2>4. Peta 5 Link yang Dikirim Pak Juri</h2>
+      <p>Kelima link tersebut adalah amunisi untuk Bab I dan Bab II agar kamu bisa membuktikan bahwa celah riset ini memang nyata:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Tautan dari Pak Juri</th>
+            <th>Isi Singkatnya</th>
+            <th>Gunanya untuk Skripsi Kita</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Microsoft Research <code>tr-2002-17.pdf</code> (Platt et al., 2002)</td>
+            <td>Paper klasik <em>PhotoTOC</em> tentang pengelompokan album foto berdasarkan waktu.</td>
+            <td>Alasan kuat kenapa kita <strong>tidak</strong> menjadikan pengelompokan peristiwa (Pilar 2) sebagai inti kebaruan skripsi.</td>
+          </tr>
+          <tr>
+            <td>Uni Konstanz (publikasi spasio-temporal)</td>
+            <td>Riset akademik terkait analisis lintasan/pergerakan spasio-temporal.</td>
+            <td>Pembanding metodologi akademik yang memakai analisis pergerakan geografis.</td>
+          </tr>
+          <tr>
+            <td>Paten USPTO <code>10333944</code> &amp; <code>US20130022282A1</code></td>
+            <td>Paten Microsoft tentang deteksi <em>impossible travel</em> pada sistem autentikasi/login.</td>
+            <td>Bukti bahwa <em>impossible travel</em> selama ini didominasi paten industri login memakai jarak lurus + batas kecepatan tetap.</td>
+          </tr>
+          <tr>
+            <td>Blog WorkOS (<code>workos.com/blog/impossible-travel</code>)</td>
+            <td>Penjelasan praktis vendor keamanan siber soal <em>impossible travel</em> berbasis batas kecepatan pesawat (~500 mph / 800 km/jam).</td>
+            <td>Bukti kontras bahwa pendekatan keamanan siber terlalu kasar untuk forensik foto perjalanan darat dan belum memakai durasi rute jalan OSRM.</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>5. Alur Eksperimen Anti-Bocor ("Jangan Belajar &amp; Ujian dari Buku yang Sama")</h2>
+      <p>Sesuai peringatan Pak Juri, kita tidak boleh mencari batas rasio di DSTL lalu mengujinya di foto DSTL yang sama, dan kita harus jujur menunjukkan efek GPS ponsel mentah (<em>raw</em>) yang tidak serapi DSTL:</p>
+
+      <div class="diagram-container">
+        <div class="mermaid">
+flowchart LR
+  A["1. Data Kalibrasi (Sebagian DSTL + Anomali ExifTool)"] --> B["Sapu Banyak Threshold (Kurva ROC)"]
+  B --> C["Keluar Angka Rasio OSRM Terbaik (Empiris, bukan tebakan)"]
+  C --> D["Bekukan Angka di ExifSense (Rule Freeze)"]
+  D --> E["2. Ujian Terpisah A: Sisa DSTL yang Belum Pernah Dilihat"]
+  D --> F["3. Ujian Terpisah B: Foto GPS Ponsel Raw (Uji Ketahanan Jitter)"]
+        </div>
+      </div>
+
+      <div class="callout callout-success">
+        <strong>Bagaimana posisi fitur ExifSense lainnya?</strong> Semua yang sudah dibangun (Web <em>client-side zero-upload</em>, Pilar 1 wajib waktu EXIF + GPS, peta rute, narasi NLG Indonesia/Inggris, CLI) <strong>tetap dipakai penuh</strong>. Pilar 1 adalah pintu masuk wajib sebelum Wasit OSRM bekerja, dan hasil putusan Wasit OSRM langsung dijelaskan ke pengguna awam melalui narasi kronologis NLG ExifSense.
+      </div>
+    </main>
+
+    <footer>
+      <span>EXIFSENSE THESIS INTERACTIVE LAB</span>
+      <span>HAVERSINE VS OSRM ROAD DURATION</span>
+    </footer>
+
+  </div>
+
+  <script>
+    function initTheme() {
+      const savedTheme = localStorage.getItem('report-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      updateToggleText(theme);
+    }
+
+    function toggleTheme() {
+      const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+      const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', newTheme);
+      localStorage.setItem('report-theme', newTheme);
+      updateToggleText(newTheme);
+      renderAll();
+    }
+
+    function updateToggleText(theme) {
+      const btn = document.getElementById('theme-toggle');
+      if (btn) btn.textContent = theme === 'dark' ? '[ LIGHT ]' : '[ DARK ]';
+    }
+
+    function getCssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    // 10 concrete pairs grounded in real EXIF properties (DateTimeOriginal, GPSLatitude, GPSLongitude, Make/Model)
+    const PAIRS = [
+      {
+        id: 'A1', name: 'DSTL 000 -> 001 (Jalan kaki)', isAnomaly: false,
+        distKm: 0.95, exifMin: 15.75, osrmMin: 2.5, haversineKmh: 3.6, osrmRatio: 0.16,
+        exifA: { file: '000.jpg', DateTimeOriginal: '2019:03:19 10:35:48', GPSLatitude: 55.86449, GPSLongitude: -4.42989, device: 'LGE Nexus 5X' },
+        exifB: { file: '001.jpg', DateTimeOriginal: '2019:03:19 10:51:33', GPSLatitude: 55.86183, GPSLongitude: -4.41538, device: 'LGE Nexus 5X' },
+        osrmRoadKm: 1.4
+      },
+      {
+        id: 'A2', name: 'DSTL 003 -> 004 (Bergeser 17 m)', isAnomaly: false,
+        distKm: 0.017, exifMin: 0.1, osrmMin: 0.03, haversineKmh: 10.2, osrmRatio: 0.30,
+        exifA: { file: '003.jpg', DateTimeOriginal: '2019:03:19 11:00:13', GPSLatitude: 55.86082, GPSLongitude: -4.26335, device: 'LGE Nexus 5X' },
+        exifB: { file: '004.jpg', DateTimeOriginal: '2019:03:19 11:00:19', GPSLatitude: 55.86067, GPSLongitude: -4.26341, device: 'LGE Nexus 5X' },
+        osrmRoadKm: 0.017
+      },
+      {
+        id: 'A3', name: 'DSTL 002 -> 003 (Mobil dalam kota)', isAnomaly: false,
+        distKm: 1.92, exifMin: 3.17, osrmMin: 3.9, haversineKmh: 36.4, osrmRatio: 1.23,
+        exifA: { file: '002.jpg', DateTimeOriginal: '2019:03:19 10:57:03', GPSLatitude: 55.84994, GPSLongitude: -4.28731, device: 'Canon EOS 5D Mark IV' },
+        exifB: { file: '003.jpg', DateTimeOriginal: '2019:03:19 11:00:13', GPSLatitude: 55.86082, GPSLongitude: -4.26335, device: 'LGE Nexus 5X' },
+        osrmRoadKm: 2.6
+      },
+      {
+        id: 'A4', name: 'DSTL 001 -> 002 (Jalan Tol M8!)', isAnomaly: false,
+        distKm: 8.10, exifMin: 5.5, osrmMin: 6.9, haversineKmh: 88.4, osrmRatio: 1.25,
+        exifA: { file: '001.jpg', DateTimeOriginal: '2019:03:19 10:51:33', GPSLatitude: 55.86183, GPSLongitude: -4.41538, device: 'LGE Nexus 5X' },
+        exifB: { file: '002.jpg', DateTimeOriginal: '2019:03:19 10:57:03', GPSLatitude: 55.84994, GPSLongitude: -4.28731, device: 'Canon EOS 5D Mark IV' },
+        osrmRoadKm: 9.8
+      },
+      {
+        id: 'A5', name: 'Mobil Tol Antar-Kota (Asli)', isAnomaly: false,
+        distKm: 47.5, exifMin: 30.0, osrmMin: 36.0, haversineKmh: 95.0, osrmRatio: 1.20,
+        exifA: { file: 'tol_01.jpg', DateTimeOriginal: '2026:11:20 08:00:00', GPSLatitude: -7.75202, GPSLongitude: 110.49146, device: 'Samsung SM-S918B' },
+        exifB: { file: 'tol_02.jpg', DateTimeOriginal: '2026:11:20 08:30:00', GPSLatitude: -7.54210, GPSLongitude: 110.87120, device: 'Samsung SM-S918B' },
+        osrmRoadKm: 52.0
+      },
+      {
+        id: 'X1', name: 'Edit GPS: Seberang Sungai (Memutar)', isAnomaly: true,
+        distKm: 8.0, exifMin: 10.0, osrmMin: 42.0, haversineKmh: 48.0, osrmRatio: 4.20,
+        exifA: { file: 'river_a.jpg', DateTimeOriginal: '2026:11:21 10:00:00', GPSLatitude: 55.94850, GPSLongitude: -4.75600, device: 'Apple iPhone 15' },
+        exifB: { file: 'river_b_edit.jpg', DateTimeOriginal: '2026:11:21 10:10:00', GPSLatitude: 55.98900, GPSLongitude: -4.86200, device: 'Apple iPhone 15' },
+        osrmRoadKm: 35.0
+      },
+      {
+        id: 'X2', name: 'Edit GPS: Seberang Bukit / Teluk', isAnomaly: true,
+        distKm: 14.0, exifMin: 15.0, osrmMin: 54.0, haversineKmh: 56.0, osrmRatio: 3.60,
+        exifA: { file: 'bay_a.jpg', DateTimeOriginal: '2026:11:21 13:00:00', GPSLatitude: -7.91200, GPSLongitude: 110.29500, device: 'Apple iPhone 15' },
+        exifB: { file: 'bay_b_edit.jpg', DateTimeOriginal: '2026:11:21 13:15:00', GPSLatitude: -7.99800, GPSLongitude: 110.39100, device: 'Apple iPhone 15' },
+        osrmRoadKm: 41.0
+      },
+      {
+        id: 'X3', name: 'Edit GPS: Pindah Kecamatan Cepat', isAnomaly: true,
+        distKm: 12.5, exifMin: 10.0, osrmMin: 26.0, haversineKmh: 75.0, osrmRatio: 2.60,
+        exifA: { file: 'city_a.jpg', DateTimeOriginal: '2026:11:22 16:10:00', GPSLatitude: -7.78290, GPSLongitude: 110.36707, device: 'Google Pixel 8' },
+        exifB: { file: 'city_b_edit.jpg', DateTimeOriginal: '2026:11:22 16:20:00', GPSLatitude: -7.88200, GPSLongitude: 110.42500, device: 'Google Pixel 8' },
+        osrmRoadKm: 18.2
+      },
+      {
+        id: 'X4', name: 'Edit GPS: Beda Kota dalam 15 Menit', isAnomaly: true,
+        distKm: 65.0, exifMin: 15.0, osrmMin: 78.0, haversineKmh: 260.0, osrmRatio: 5.20,
+        exifA: { file: 'jogja.jpg', DateTimeOriginal: '2026:11:22 09:00:00', GPSLatitude: -7.79558, GPSLongitude: 110.36949, device: 'Google Pixel 8' },
+        exifB: { file: 'solo_edit.jpg', DateTimeOriginal: '2026:11:22 09:15:00', GPSLatitude: -7.57549, GPSLongitude: 110.82433, device: 'Google Pixel 8' },
+        osrmRoadKm: 72.5
+      },
+      {
+        id: 'X5', name: 'Edit GPS: Glasgow -> London (5 mnt)', isAnomaly: true,
+        distKm: 555.0, exifMin: 5.0, osrmMin: 420.0, haversineKmh: 6660.0, osrmRatio: 84.0,
+        exifA: { file: 'glasgow.jpg', DateTimeOriginal: '2019:03:19 10:57:03', GPSLatitude: 55.84994, GPSLongitude: -4.28731, device: 'Canon EOS 5D Mark IV' },
+        exifB: { file: 'london_edit.jpg', DateTimeOriginal: '2019:03:19 11:02:03', GPSLatitude: 51.50722, GPSLongitude: -0.12750, device: 'Canon EOS 5D Mark IV' },
+        osrmRoadKm: 655.0
+      }
+    ];
+
+    let selectedPairId = 'A4';
+
+    function evaluateAt(metricKey, threshold) {
+      let tp = 0, fp = 0, tn = 0, fn = 0;
+      for (const p of PAIRS) {
+        const flagged = p[metricKey] > threshold;
+        if (p.isAnomaly && flagged) tp++;
+        else if (p.isAnomaly && !flagged) fn++;
+        else if (!p.isAnomaly && flagged) fp++;
+        else tn++;
+      }
+      const tpr = tp / (tp + fn);
+      const fpr = fp / (fp + tn);
+      return { tp, fp, tn, fn, tpr, fpr };
+    }
+
+    function computeRoc(metricKey) {
+      const vals = PAIRS.map((p) => p[metricKey]);
+      const uniq = Array.from(new Set([0, ...vals, Math.max(...vals) * 1.2])).sort((a, b) => b - a);
+      const pts = uniq.map((t) => {
+        const res = evaluateAt(metricKey, t);
+        return { x: +(res.fpr * 100).toFixed(1), y: +(res.tpr * 100).toFixed(1), threshold: t };
+      });
+      // Trapezoidal AUC
+      let auc = 0;
+      for (let i = 1; i < pts.length; i++) {
+        const dx = (pts[i].x - pts[i - 1].x) / 100;
+        const avgY = ((pts[i].y + pts[i - 1].y) / 2) / 100;
+        auc += dx * avgY;
+      }
+      return { pts, auc };
+    }
+
+    function drawConceptSvg() {
+      const svg = document.getElementById('concept-svg');
+      const cSuccess = getCssVar('--success');
+      const cDanger = getCssVar('--danger');
+      const cWarning = getCssVar('--warning');
+      const cInfo = getCssVar('--info');
+      const cMuted = getCssVar('--text-muted');
+      const cMain = getCssVar('--text-main');
+      const cBorder = getCssVar('--border-color');
+      const cSubtle = getCssVar('--bg-subtle');
+
+      svg.innerHTML = `
+        <!-- Left Box: Highway (REAL) -->
+        <rect x="10" y="10" width="415" height="165" rx="8" fill="${cSubtle}" stroke="${cBorder}" />
+        <text x="26" y="34" fill="${cSuccess}" font-size="12" font-weight="700">KASUS A: MOBIL ASLI DI JALAN TOL (DSTL 001 -&gt; 002)</text>
+        <line x1="50" y1="88" x2="375" y2="88" stroke="${cInfo}" stroke-width="5" stroke-opacity="0.35" />
+        <line x1="50" y1="88" x2="375" y2="88" stroke="${cSuccess}" stroke-width="2" stroke-dasharray="6,4" />
+        <circle cx="50" cy="88" r="7" fill="${cSuccess}" />
+        <circle cx="375" cy="88" r="7" fill="${cSuccess}" />
+        <text x="50" y="72" fill="${cMain}" font-size="11" text-anchor="middle">10:51</text>
+        <text x="375" y="72" fill="${cMain}" font-size="11" text-anchor="middle">10:57 (5,5 mnt)</text>
+        <text x="212" y="76" fill="${cMuted}" font-size="10.5" text-anchor="middle">8,1 km lurus | OSRM Tol: 6,9 mnt</text>
+        <text x="26" y="130" fill="${cWarning}" font-size="11">Wasit Lama: 88,4 km/jam (terlihat SANGAT CEPAT -> rawan salah tuduh!)</text>
+        <text x="26" y="152" fill="${cSuccess}" font-size="11">Wasit Baru: 6,9 / 5,5 = 1,25x (OSRM tahu itu jalan tol -> AMAN!)</text>
+
+        <!-- Right Box: River Detour (ANOMALY) -->
+        <rect x="455" y="10" width="415" height="165" rx="8" fill="${cSubtle}" stroke="${cBorder}" />
+        <text x="471" y="34" fill="${cDanger}" font-size="12" font-weight="700">KASUS B: EDIT GPS SEBERANG SUNGAI (ANOMALI)</text>
+        <!-- River -->
+        <path d="M 660 48 Q 645 78 665 110" stroke="${cInfo}" stroke-width="14" stroke-opacity="0.25" fill="none" />
+        <!-- Road detour -->
+        <path d="M 520 88 Q 660 142 805 88" stroke="${cDanger}" stroke-width="2.5" fill="none" />
+        <!-- Straight line -->
+        <line x1="520" y1="88" x2="805" y2="88" stroke="${cWarning}" stroke-width="2" stroke-dasharray="5,4" />
+        <circle cx="520" cy="88" r="7" fill="${cDanger}" />
+        <circle cx="805" cy="88" r="7" fill="${cDanger}" />
+        <text x="520" y="72" fill="${cMain}" font-size="11" text-anchor="middle">10:00</text>
+        <text x="805" y="72" fill="${cMain}" font-size="11" text-anchor="middle">10:10 (10 mnt)</text>
+        <text x="662" y="76" fill="${cWarning}" font-size="10" text-anchor="middle">Garis lurus 8 km</text>
+        <text x="662" y="120" fill="${cDanger}" font-size="10" text-anchor="middle">Rute OSRM muter jembatan: 35 km (42 mnt)</text>
+        <text x="471" y="142" fill="${cWarning}" font-size="11">Wasit Lama: 48 km/jam (kalah cepat dari tol -> LOLOS!)</text>
+        <text x="471" y="162" fill="${cSuccess}" font-size="11">Wasit Baru: 42 / 10 = 4,20x (4,2x lebih cepat -> TERTANGKAP!)</text>
+      `;
+    }
+
+    function drawDotPlot(svgId, metricKey, threshold, minVal, maxVal, unit) {
+      const svg = document.getElementById(svgId);
+      const cSuccess = getCssVar('--success');
+      const cDanger = getCssVar('--danger');
+      const cInfo = getCssVar('--info');
+      const cMuted = getCssVar('--text-muted');
+      const cBorder = getCssVar('--border-color');
+      const cMain = getCssVar('--text-main');
+
+      const padL = 24, padR = 24, w = 420;
+      const toX = (val) => {
+        const clamped = Math.max(minVal, Math.min(maxVal, val));
+        const ratio = (Math.log10(clamped) - Math.log10(minVal)) / (Math.log10(maxVal) - Math.log10(minVal));
+        return padL + ratio * (w - padL - padR);
+      };
+
+      const tx = toX(threshold);
+      let html = '';
+
+      // Shaded zones
+      html += `<rect x="${padL}" y="16" width="${Math.max(0, tx - padL)}" height="68" fill="${cSuccess}" fill-opacity="0.06" />`;
+      html += `<rect x="${tx}" y="16" width="${Math.max(0, w - padR - tx)}" height="68" fill="${cDanger}" fill-opacity="0.07" />`;
+
+      // Main axis
+      html += `<line x1="${padL}" y1="54" x2="${w - padR}" y2="54" stroke="${cBorder}" stroke-width="1.5" />`;
+
+      // Zone labels
+      html += `<text x="${padL + 4}" y="28" fill="${cMuted}" font-size="9.5">DIANGGAP AMAN</text>`;
+      html += `<text x="${w - padR - 4}" y="28" fill="${cMuted}" font-size="9.5" text-anchor="end">DITUDUH ANOMALI</text>`;
+
+      // Threshold line
+      html += `<line x1="${tx}" y1="14" x2="${tx}" y2="90" stroke="${cInfo}" stroke-width="2" stroke-dasharray="4,3" />`;
+      html += `<text x="${tx}" y="106" fill="${cInfo}" font-size="10" font-weight="700" text-anchor="middle">${threshold}${unit}</text>`;
+
+      // Points (real on upper track y=44, anomaly on lower track y=66 so overlaps are super obvious!)
+      PAIRS.forEach((p) => {
+        const x = toX(p[metricKey]);
+        const y = p.isAnomaly ? 68 : 42;
+        const fill = p.isAnomaly ? cDanger : cSuccess;
+        const flagged = p[metricKey] > threshold;
+        const wrong = (p.isAnomaly && !flagged) || (!p.isAnomaly && flagged);
+        if (wrong) {
+          html += `<circle cx="${x}" cy="${y}" r="9" fill="none" stroke="${cMain}" stroke-width="1.5" stroke-dasharray="2,2" />`;
+        }
+        html += `<circle cx="${x}" cy="${y}" r="5.5" fill="${fill}" />`;
+      });
+
+      svg.innerHTML = html;
+    }
+
+    let rocChart = null;
+
+    function renderRocChart(oldEval, newEval) {
+      const oldRoc = computeRoc('haversineKmh');
+      const newRoc = computeRoc('osrmRatio');
+
+      document.getElementById('old-auc').textContent = oldRoc.auc.toFixed(2);
+      document.getElementById('new-auc').textContent = newRoc.auc.toFixed(2);
+
+      const cSuccess = getCssVar('--success');
+      const cWarning = getCssVar('--warning');
+      const cMuted = getCssVar('--text-muted');
+      const cBorder = getCssVar('--border-color');
+
+      const data = {
+        datasets: [
+          {
+            label: 'Wasit Baru: Rasio OSRM',
+            data: newRoc.pts,
+            borderColor: cSuccess,
+            backgroundColor: cSuccess,
+            borderWidth: 2.5,
+            pointRadius: 3,
+            showLine: true,
+            tension: 0
+          },
+          {
+            label: 'Wasit Lama: Garis Lurus Haversine',
+            data: oldRoc.pts,
+            borderColor: cWarning,
+            backgroundColor: cWarning,
+            borderWidth: 2.5,
+            pointRadius: 3,
+            showLine: true,
+            tension: 0
+          },
+          {
+            label: 'Posisi Slider Wasit Baru',
+            data: [{ x: +(newEval.fpr * 100).toFixed(1), y: +(newEval.tpr * 100).toFixed(1) }],
+            borderColor: '#ffffff',
+            backgroundColor: cSuccess,
+            borderWidth: 2,
+            pointRadius: 8,
+            showLine: false
+          },
+          {
+            label: 'Posisi Slider Wasit Lama',
+            data: [{ x: +(oldEval.fpr * 100).toFixed(1), y: +(oldEval.tpr * 100).toFixed(1) }],
+            borderColor: '#ffffff',
+            backgroundColor: cWarning,
+            borderWidth: 2,
+            pointRadius: 8,
+            showLine: false
+          },
+          {
+            label: 'Tebak Acak (Lempar Koin)',
+            data: [{ x: 0, y: 0 }, { x: 100, y: 100 }],
+            borderColor: cMuted,
+            borderWidth: 1.2,
+            borderDash: [5, 5],
+            pointRadius: 0,
+            showLine: true
+          }
+        ]
+      };
+
+      const options = {
+        responsive: true,
+        animation: false,
+        scales: {
+          x: {
+            type: 'linear',
+            min: 0,
+            max: 100,
+            title: { display: true, text: 'Salah Tuduh Foto Asli / False Alarm (%)', color: cMuted },
+            ticks: { color: cMuted },
+            grid: { color: cBorder }
+          },
+          y: {
+            type: 'linear',
+            min: 0,
+            max: 105,
+            title: { display: true, text: 'Anomali Tertangkap / Detection Rate (%)', color: cMuted },
+            ticks: { color: cMuted },
+            grid: { color: cBorder }
+          }
+        },
+        plugins: {
+          legend: {
+            labels: { color: cMuted, font: { family: '"JetBrains Mono", monospace', size: 11 } }
+          }
+        }
+      };
+
+      if (rocChart) {
+        rocChart.data = data;
+        rocChart.options = options;
+        rocChart.update();
+      } else {
+        const ctx = document.getElementById('roc-chart').getContext('2d');
+        rocChart = new Chart(ctx, { type: 'scatter', data, options });
+      }
+    }
+
+    function renderAll() {
+      const oldThresh = Number(document.getElementById('old-slider').value);
+      const newThresh = Number(document.getElementById('new-slider').value);
+
+      document.getElementById('old-thresh-label').textContent = `${oldThresh} km/jam`;
+      document.getElementById('new-thresh-label').textContent = `${newThresh.toFixed(1)}x`;
+
+      const oldEval = evaluateAt('haversineKmh', oldThresh);
+      const newEval = evaluateAt('osrmRatio', newThresh);
+
+      document.getElementById('old-tp').textContent = `${oldEval.tp}/5 (${Math.round(oldEval.tpr * 100)}%)`;
+      document.getElementById('old-fp').textContent = `${oldEval.fp}/5 (${Math.round(oldEval.fpr * 100)}%)`;
+      document.getElementById('new-tp').textContent = `${newEval.tp}/5 (${Math.round(newEval.tpr * 100)}%)`;
+      document.getElementById('new-fp').textContent = `${newEval.fp}/5 (${Math.round(newEval.fpr * 100)}%)`;
+
+      drawConceptSvg();
+      drawDotPlot('old-dotplot', 'haversineKmh', oldThresh, 2, 1000, ' km/j');
+      drawDotPlot('new-dotplot', 'osrmRatio', newThresh, 0.1, 15, 'x');
+      renderRocChart(oldEval, newEval);
+
+      // Render table
+      const tbody = document.getElementById('pairs-tbody');
+      tbody.innerHTML = PAIRS.map((p) => {
+        const oldFlag = p.haversineKmh > oldThresh;
+        const newFlag = p.osrmRatio > newThresh;
+
+        const fmtVerdict = (flagged, isAnom) => {
+          if (isAnom && flagged) return '<span class="badge badge-success">TERTANGKAP (BENAR)</span>';
+          if (isAnom && !flagged) return '<span class="badge badge-warning">LOLOS (GAGAL)</span>';
+          if (!isAnom && flagged) return '<span class="badge badge-danger">SALAH TUDUH!</span>';
+          return '<span class="badge badge-info">AMAN (BENAR)</span>';
+        };
+
+        return `
+          <tr onclick="selectPair('${p.id}')" style="cursor:pointer; ${p.id === selectedPairId ? 'background-color:var(--info-bg);' : ''}">
+            <td><strong>${p.name}</strong></td>
+            <td>${p.isAnomaly ? '<span class="badge badge-danger">ANOMALI</span>' : '<span class="badge badge-success">ASLI</span>'}</td>
+            <td>Delta ${p.exifMin} mnt | OSRM ${p.osrmMin} mnt</td>
+            <td><code>${p.haversineKmh} km/j</code></td>
+            <td>${fmtVerdict(oldFlag, p.isAnomaly)}</td>
+            <td><code>${p.osrmRatio.toFixed(2)}x</code></td>
+            <td>${fmtVerdict(newFlag, p.isAnomaly)}</td>
+          </tr>
+        `;
+      }).join('');
+
+      renderExifInspector(oldThresh, newThresh);
+    }
+
+    function selectPair(id) {
+      selectedPairId = id;
+      renderAll();
+    }
+
+    function renderExifInspector(oldThresh, newThresh) {
+      const p = PAIRS.find((item) => item.id === selectedPairId) || PAIRS[0];
+      const box = document.getElementById('exif-inspector-box');
+      const deltaSec = Math.round(p.exifMin * 60);
+      const osrmSec = Math.round(p.osrmMin * 60);
+      box.innerHTML = `
+        <div class="mini-label" style="margin-bottom:0.6rem;">Inspektor Metadata EXIF Nyata: ${p.name}</div>
+        <div class="grid-2" style="margin-bottom:0;">
+          <pre style="margin-bottom:0; font-size:0.78rem;"><code>// Foto A: ${p.exifA.file}
+DateTimeOriginal : "${p.exifA.DateTimeOriginal}"
+GPSLatitude      : ${p.exifA.GPSLatitude}
+GPSLongitude     : ${p.exifA.GPSLongitude}
+Make / Model     : "${p.exifA.device}"
+
+// Foto B: ${p.exifB.file}
+DateTimeOriginal : "${p.exifB.DateTimeOriginal}"
+GPSLatitude      : ${p.exifB.GPSLatitude}
+GPSLongitude     : ${p.exifB.GPSLongitude}
+Make / Model     : "${p.exifB.device}"</code></pre>
+          <pre style="margin-bottom:0; font-size:0.78rem;"><code>// Langkah 1: Selisih Waktu EXIF
+Delta_t = B.DateTimeOriginal - A.DateTimeOriginal
+        = ${deltaSec} detik (${p.exifMin} menit)
+
+// Langkah 2: Wasit Lama (Haversine dari GPSLatitude/Longitude)
+d_Haversine = ${p.distKm} km
+Kecepatan   = ${p.haversineKmh} km/jam  (batas slider: ${oldThresh} km/jam)
+
+// Langkah 3: Wasit Baru (OSRM routes[0].duration)
+t_OSRM = ${osrmSec} detik (${p.osrmMin} mnt, rute ${p.osrmRoadKm} km)
+Rasio  = ${osrmSec} / ${deltaSec} = ${p.osrmRatio.toFixed(2)}x  (batas slider: ${newThresh.toFixed(1)}x)</code></pre>
+        </div>
+      `;
+    }
+
+    function setOldThresh(val) {
+      document.getElementById('old-slider').value = val;
+      renderAll();
+    }
+
+    function setNewThresh(val) {
+      document.getElementById('new-slider').value = val;
+      renderAll();
+    }
+
+    document.getElementById('old-slider').addEventListener('input', renderAll);
+    document.getElementById('new-slider').addEventListener('input', renderAll);
+
+    initTheme();
+    renderAll();
+  </script>
+</body>
+</html>

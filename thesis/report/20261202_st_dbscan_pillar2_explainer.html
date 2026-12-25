@@ -1,0 +1,1198 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ST-DBSCAN untuk Pilar 2 ExifSense: Penjelasan Visual & Simulator</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:ital,wght@0,300..700;1,300..700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="report.css">
+
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+    mermaid.initialize({
+      startOnLoad: true,
+      theme: 'dark',
+      themeVariables: {
+        darkMode: true,
+        background: '#0c0c0e',
+        primaryColor: '#141417',
+        primaryTextColor: '#f0f0f2',
+        primaryBorderColor: '#222227',
+        lineColor: '#8e8e99',
+        secondaryColor: '#0c0c0e',
+        tertiaryColor: '#050505',
+        fontFamily: '"JetBrains Mono", ui-monospace, monospace'
+      }
+    });
+  </script>
+
+  <style>
+    .sim-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 1rem;
+    }
+    .sim-btn {
+      background-color: var(--bg-subtle);
+      color: var(--text-muted);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 0.45rem 0.8rem;
+      font-family: var(--font-main);
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .sim-btn:hover {
+      color: var(--text-main);
+      border-color: var(--text-muted);
+    }
+    .sim-btn.active {
+      background-color: var(--info-bg);
+      color: var(--info);
+      border-color: var(--info);
+      font-weight: 600;
+    }
+    .sim-controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 1rem;
+      margin-bottom: 1.25rem;
+      padding: 1rem;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+    }
+    .slider-group label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      margin-bottom: 0.4rem;
+    }
+    .slider-group label strong {
+      color: var(--text-main);
+    }
+    .slider-group input[type="range"] {
+      width: 100%;
+      accent-color: var(--info);
+      cursor: pointer;
+    }
+    .sim-canvas-wrap {
+      background-color: var(--bg-page);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 0.75rem;
+      margin-bottom: 1rem;
+      overflow-x: auto;
+    }
+    .sim-svg {
+      width: 100%;
+      min-width: 620px;
+      height: 300px;
+      display: block;
+    }
+    .sim-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 1rem;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      margin-top: 0.5rem;
+    }
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+    }
+    .legend-dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .verdict-box {
+      padding: 1rem 1.25rem;
+      border-radius: var(--radius-md);
+      border: 1px solid var(--border-color);
+      background-color: var(--bg-subtle);
+      margin-bottom: 1rem;
+    }
+    .verdict-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin-bottom: 0.6rem;
+    }
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: var(--text-main);
+      margin: 0.25rem 0;
+    }
+    .stat-label {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .edge-table td, .edge-table th {
+      font-size: 0.82rem;
+      padding: 0.5rem 0.7rem;
+    }
+    .step-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.75rem 1rem;
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      margin-bottom: 1rem;
+    }
+    .step-controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+    }
+    .step-btn {
+      background-color: var(--bg-surface);
+      color: var(--text-main);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-sm);
+      padding: 0.4rem 0.75rem;
+      font-family: var(--font-main);
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+    .step-btn:hover:not(:disabled) {
+      border-color: var(--info);
+      color: var(--info);
+    }
+    .step-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+    .step-btn.primary {
+      background-color: var(--info-bg);
+      color: var(--info);
+      border-color: var(--info);
+      font-weight: 600;
+    }
+    .step-inspector {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr;
+      gap: 1rem;
+      margin-bottom: 1rem;
+    }
+    @media (max-width: 760px) {
+      .step-inspector {
+        grid-template-columns: 1fr;
+      }
+    }
+    .inspector-panel {
+      background-color: var(--bg-subtle);
+      border: 1px solid var(--border-color);
+      border-radius: var(--radius-md);
+      padding: 0.9rem 1.1rem;
+    }
+    .inspector-title {
+      font-size: 0.76rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.5rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .stack-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.5rem;
+    }
+    .stack-pill {
+      font-size: 0.76rem;
+      padding: 0.2rem 0.55rem;
+      border-radius: var(--radius-sm);
+      background-color: var(--info-bg);
+      color: var(--info);
+      border: 1px solid var(--info);
+    }
+    .probe-list {
+      list-style: none;
+      padding-left: 0;
+      margin-bottom: 0;
+      font-size: 0.78rem;
+    }
+    .probe-list li {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.3rem 0;
+      border-bottom: 1px solid var(--border-color);
+      margin-bottom: 0;
+    }
+    .probe-list li:last-child {
+      border-bottom: none;
+    }
+    @keyframes pulseRing {
+      0% { stroke-opacity: 1; r: 16; }
+      50% { stroke-opacity: 0.35; r: 22; }
+      100% { stroke-opacity: 1; r: 16; }
+    }
+    .active-halo {
+      animation: pulseRing 1.3s infinite ease-in-out;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+
+    <header>
+      <div class="header-top">
+        <div class="badge-group">
+          <span class="badge badge-info">ADR-002 PILAR 2</span>
+          <span class="badge">ST-DBSCAN (BIRANT &amp; KUT, 2007)</span>
+          <span class="badge badge-success">INTERACTIVE EXPLAINER</span>
+        </div>
+        <button id="theme-toggle" class="theme-toggle" onclick="toggleTheme()">[ LIGHT ]</button>
+      </div>
+      <h1>ST-DBSCAN untuk Deteksi Outlier Kronologi (Pilar 2 ExifSense)</h1>
+      <div class="meta-bar">
+        <span><strong>DATE:</strong> 2026-12-02</span>
+        <span><strong>SOURCE:</strong> Data &amp; Knowledge Engineering 60 (2007) 208-221</span>
+        <span><strong>SCOPE:</strong> Konsep, Kecocokan, Simulator, dan Gambaran Implementasi</span>
+      </div>
+    </header>
+
+    <main>
+      <div class="grid-3">
+        <div class="card">
+          <div class="stat-label">Masalah Pilar 2</div>
+          <div class="stat-value">Foto Nyasar</div>
+          <p style="margin-bottom:0; color:var(--text-muted); font-size:0.85rem;">Foto punya EXIF waktu dan GPS lengkap, tetapi berasal dari peristiwa lain (beda hari/kota) sehingga merusak cerita kronologis.</p>
+        </div>
+        <div class="card">
+          <div class="stat-label">Algoritma Acuan</div>
+          <div class="stat-value">ST-DBSCAN</div>
+          <p style="margin-bottom:0; color:var(--text-muted); font-size:0.85rem;">Klastering berbasis kepadatan dengan dua radius sekaligus: jarak ruang (<code>Eps1</code>) dan jeda waktu (<code>Eps2</code>).</p>
+        </div>
+        <div class="card">
+          <div class="stat-label">Output di ExifSense</div>
+          <div class="stat-value">Utama vs Outlier</div>
+          <p style="margin-bottom:0; color:var(--text-muted); font-size:0.85rem;">Klaster pemenang masuk kronologi utama dan rute OSRM; foto <em>noise</em> dipindah ke "Foto di Luar Kronologi Utama".</p>
+        </div>
+      </div>
+
+      <h2>1. Posisi Pilar 2 di Alur Wasit ExifSense</h2>
+      <p>Pilar 2 bekerja tepat setelah Pilar 1 selesai menyaring kelengkapan bukti dasar. Foto yang masuk ke Pilar 2 dijamin sudah memiliki waktu pemotretan EXIF valid sekaligus koordinat GPS valid.</p>
+
+      <div class="diagram-container">
+        <div class="mermaid">
+flowchart LR
+  A["Batch Foto Unggahan"] --> B["Pilar 1: Cek Waktu EXIF + GPS"]
+  B -- "Tidak Lengkap" --> X["Foto di Luar Kronologi Utama (Alasan: Bukti Kurang)"]
+  B -- "Lengkap (>= 2 foto)" --> C["Pilar 2: ST-DBSCAN (Eps1 Jarak, Eps2 Waktu, MinPts=2)"]
+  C -- "Klaster Pemenang Tunggal" --> D["Kronologi Utama (Narasi, Durasi, Haversine, OSRM)"]
+  C -- "Noise / Klaster Minoritas" --> Y["Foto di Luar Kronologi Utama (Alasan: Outlier Peristiwa)"]
+  C -- "Seri / Semua Noise" --> Z["Status: Batch Terpecah (Tidak Dipaksa Satu Cerita)"]
+  D --> E["Pilar 3 (Nanti): Cek Kecepatan Fisik &amp; Konflik Lokasi"]
+        </div>
+      </div>
+
+      <h2>2. Cara Kerja ST-DBSCAN (Dari Paper Birant &amp; Kut, 2007)</h2>
+      <p>DBSCAN klasik (Ester et al., 1996) hanya memakai satu radius jarak (<code>Eps</code>) untuk mencari tetangga. Birant &amp; Kut (2007) memperluasnya agar bisa bekerja pada data ruang-waktu lewat tiga mekanisme inti (Section 3 dan Fig. 4, halaman 211-215):</p>
+
+      <ul>
+        <li><strong>Dua radius ketetanggaan simultan (<code>Eps1</code> dan <code>Eps2</code>):</strong> dua objek dianggap bertetangga hanya jika keduanya masuk radius spasial (<code>&lt;= Eps1</code>) <strong>dan</strong> masuk radius non-spasial/waktu (<code>&lt;= Eps2</code>). Di algoritma, daftar tetangga adalah irisan dari keduanya.</li>
+        <li><strong>Ekspansi berantai membentuk klaster dan <em>noise</em>:</strong> jika sebuah objek punya minimal <code>MinPts</code> tetangga yang memenuhi kedua syarat, objek itu menjadi titik inti (<em>core</em>) dan membuka klaster baru. Klaster lalu meluas secara berantai lewat <em>stack</em> ke tetangga dari tetangganya. Objek yang tidak masuk klaster mana pun otomatis ditandai sebagai <strong>noise</strong> (outlier).</li>
+        <li><strong>Pencegahan klaster berdempetan menyatu (<code>Delta_eps</code>):</strong> di paper aslinya (Section 3.3), klaster membandingkan objek baru terhadap rata-rata nilai klaster (<code>Cluster_Avg</code>) agar dua kelompok yang berdempetan tidak melebur akibat perubahan kecil sedikit demi sedikit.</li>
+      </ul>
+
+      <div class="callout callout-info">
+        <strong>Catatan Penting untuk Bab III Skripsi:</strong> Pada studi kasus paper asli (halaman 216-219), ST-DBSCAN diuji pada data oseanografi (suhu permukaan laut dan tinggi gelombang), di mana <code>Eps1</code> adalah jarak geografis Euclidean dan <code>Eps2</code> adalah selisih suhu/gelombang dengan filter hari berurutan. Di ExifSense, kita mengadaptasi struktur algoritma yang sama untuk foto ber-GPS: <code>Eps1</code> memakai jarak permukaan bumi <strong>Haversine (km)</strong> dan <code>Eps2</code> langsung memakai <strong>selisih waktu EXIF (jam)</strong>.
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Komponen</th>
+            <th>Paper Asli (Birant &amp; Kut, 2007)</th>
+            <th>Adaptasi di ExifSense (Pilar 2)</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>Objek Data (<code>D</code>)</td>
+            <td>Rekaman stasiun satelit laut (koordinat, hari, suhu/gelombang)</td>
+            <td>Foto yang lolos Pilar 1 (memiliki timestamp EXIF valid dan koordinat GPS valid)</td>
+          </tr>
+          <tr>
+            <td>Radius Spasial (<code>Eps1</code>)</td>
+            <td>Jarak Euclidean antar koordinat stasiun</td>
+            <td>Jarak lurus geografis <strong>Haversine</strong> dalam kilometer</td>
+          </tr>
+          <tr>
+            <td>Radius Dimensi Kedua (<code>Eps2</code>)</td>
+            <td>Selisih nilai non-spasial (suhu/gelombang) + filter hari berurutan</td>
+            <td>Selisih waktu pemotretan EXIF (<code>|t1 - t2|</code>) dalam jam</td>
+          </tr>
+          <tr>
+            <td>Batas Minimum (<code>MinPts</code>)</td>
+            <td>4 sampai 15 (untuk ribuan stasiun)</td>
+            <td><strong>2</strong> (minimal 2 foto yang saling terhubung untuk membentuk kronologi)</td>
+          </tr>
+          <tr>
+            <td>Perlakuan <code>Noise</code></td>
+            <td>Titik anomali di luar seluruh klaster</td>
+            <td>Dipindahkan ke bagian "Foto di Luar Kronologi Utama" beserta alasan selisih waktu/jarak</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <details>
+        <summary>Lihat Diagram Alur Algoritma ST-DBSCAN (Adaptasi Fig. 4, Halaman 214)</summary>
+        <div class="diagram-container" style="margin-top:0.75rem;">
+          <div class="mermaid">
+flowchart TD
+  S["Mulai: Ambil foto p yang belum dikunjungi"] --> N["Retrieve_Neighbors(p, Eps1, Eps2): cari semua foto dengan jarak <= Eps1 DAN waktu <= Eps2"]
+  N --> C{"Jumlah tetangga >= MinPts?"}
+  C -- "Tidak" --> NOISE["Tandai p sementara sebagai Noise"]
+  C -- "Ya (Core Object)" --> NEW["Buat Klaster Baru, masukkan p dan semua tetangganya ke Stack"]
+  NEW --> POP["Ambil foto q dari Stack"]
+  POP --> NQ["Cari tetangga q dalam Eps1 dan Eps2"]
+  NQ --> CQ{"Tetangga q >= MinPts?"}
+  CQ -- "Ya" --> ADD["Masukkan tetangga q yang belum berklaster ke klaster aktif dan dorong ke Stack"]
+  CQ -- "Tidak" --> CHECK{"Stack kosong?"}
+  ADD --> CHECK
+  CHECK -- "Belum" --> POP
+  CHECK -- "Ya" --> NEXT{"Masih ada foto belum dikunjungi?"}
+  NOISE --> NEXT
+  NEXT -- "Ya" --> S
+  NEXT -- "Tidak" --> DONE["Selesai: Hasilkan daftar Klaster C1..Ck dan Noise"]
+          </div>
+        </div>
+      </details>
+
+      <h2>3. Live Step-by-Step Simulator ST-DBSCAN</h2>
+      <p>Tekan <strong>[ Play ]</strong> atau <strong>[ Next &gt; ]</strong> untuk melihat langsung langkah demi langkah cara ST-DBSCAN memeriksa tiap foto, mengukur jarak Haversine dan selisih waktu terhadap <code>Eps1</code> dan <code>Eps2</code>, mengisi <em>Stack</em>, memperluas klaster, dan menandai <em>Noise</em>. Kamu juga bisa menggeser slider kapan saja.</p>
+
+      <div class="card">
+        <div class="sim-toolbar" id="scenario-buttons">
+          <button class="sim-btn" data-scenario="dstl">1. DSTL 2019 (Normal)</button>
+          <button class="sim-btn active" data-scenario="old_photo">2. Foto Lawas Nyasar (5 + 1)</button>
+          <button class="sim-btn" data-scenario="chain_expand">3. Ekspansi Berantai (Stack)</button>
+          <button class="sim-btn" data-scenario="two_clusters_winner">4. Dua Klaster: Ada Pemenang (4 vs 2)</button>
+          <button class="sim-btn" data-scenario="split_tie">5. Dua Klaster: Seri (2 vs 2)</button>
+          <button class="sim-btn" data-scenario="p2_vs_p3">6. Irisan Pilar 2 vs Pilar 3</button>
+        </div>
+
+        <p id="scenario-desc" style="font-size:0.85rem; color:var(--text-muted); margin-bottom:1rem;"></p>
+
+        <div class="sim-controls">
+          <div class="slider-group">
+            <label for="eps1-slider">
+              <span>Eps1 (Batas Jarak Haversine)</span>
+              <strong id="eps1-val">100 km</strong>
+            </label>
+            <input type="range" id="eps1-slider" min="5" max="500" step="5" value="100">
+          </div>
+          <div class="slider-group">
+            <label for="eps2-slider">
+              <span>Eps2 (Batas Jeda Waktu EXIF)</span>
+              <strong id="eps2-val">24 jam</strong>
+            </label>
+            <input type="range" id="eps2-slider" min="1" max="72" step="1" value="24">
+          </div>
+          <div class="slider-group">
+            <label>
+              <span>MinPts (Tetangga Minimum)</span>
+              <strong>2 foto (tetap)</strong>
+            </label>
+            <div style="font-size:0.78rem; color:var(--text-muted); margin-top:0.35rem;">Termasuk titik itu sendiri (1 foto lain dalam radius sudah cukup membentuk pasangan kronologi).</div>
+          </div>
+        </div>
+
+        <div class="step-bar">
+          <div class="step-controls">
+            <button class="step-btn" id="btn-reset">[ Reset ]</button>
+            <button class="step-btn" id="btn-prev">[ &lt; Prev ]</button>
+            <button class="step-btn primary" id="btn-play">[ Play ]</button>
+            <button class="step-btn" id="btn-next">[ Next &gt; ]</button>
+            <button class="step-btn" id="btn-final">[ Hasil Akhir ]</button>
+          </div>
+          <div style="font-size:0.82rem; color:var(--text-muted);">
+            <strong id="step-counter" style="color:var(--text-main);">Langkah 1 / 1</strong>
+          </div>
+        </div>
+
+        <div class="sim-canvas-wrap">
+          <svg id="sim-svg" class="sim-svg" viewBox="0 0 880 300" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="sim-legend">
+            <span class="legend-item"><span class="legend-dot" style="background:var(--text-dim);"></span>Belum Diperiksa</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--info);"></span>Sedang Diperiksa (Aktif)</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--success);"></span>Klaster #1 / Utama</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--warning);"></span>Klaster Lain / Seri</span>
+            <span class="legend-item"><span class="legend-dot" style="background:var(--danger);"></span>Noise / Outlier</span>
+          </div>
+        </div>
+
+        <div class="step-inspector">
+          <div class="inspector-panel">
+            <div class="inspector-title">
+              <span>Apa yang Terjadi di Langkah Ini</span>
+              <span class="badge badge-info" id="step-phase-badge">MULAI</span>
+            </div>
+            <div id="step-narration" style="font-size:0.85rem; color:var(--text-main); margin-bottom:0.75rem;"></div>
+            <div class="inspector-title" style="margin-bottom:0.25rem;">
+              <span>Isi Stack Ekspansi Klaster</span>
+            </div>
+            <div id="stack-view" class="stack-pills"></div>
+          </div>
+
+          <div class="inspector-panel">
+            <div class="inspector-title">
+              <span>Cek Tetangga (Haversine &amp; Waktu EXIF)</span>
+              <span id="probe-target-label" style="color:var(--text-main); font-weight:600;">-</span>
+            </div>
+            <ul id="probe-list" class="probe-list"></ul>
+          </div>
+        </div>
+
+        <div class="verdict-box" id="verdict-box"></div>
+
+        <table class="edge-table">
+          <thead>
+            <tr>
+              <th>Foto</th>
+              <th>Waktu EXIF</th>
+              <th>Lokasi</th>
+              <th>Status ST-DBSCAN Saat Ini</th>
+              <th>Posisi di ExifSense</th>
+            </tr>
+          </thead>
+          <tbody id="photo-table-body"></tbody>
+        </table>
+      </div>
+
+      <h2>4. Kenapa ST-DBSCAN Paling Cocok untuk ExifSense?</h2>
+      <p>Salah satu bukti terkuat datang langsung dari sampel data nyata DSTL 2019 kita (<code>000.jpg</code> sampai <code>004.jpg</code>). Kelima foto tersebut adalah satu rangkaian normal berdurasi 24 menit, tetapi memiliki jeda terpendek <strong>6 detik</strong> dan jeda terpanjang <strong>15 menit 45 detik</strong> (rasio 157 kali lipat). Tabel berikut membandingkan empat pendekatan pada kondisi nyata ExifSense:</p>
+
+      <table>
+        <thead>
+          <tr>
+            <th>Metode</th>
+            <th>Batch Kecil (3-6 Foto)</th>
+            <th>Tahan Burst (DSTL 157x)</th>
+            <th>Bentuk Perjalanan (Trail)</th>
+            <th>Keterbacaan bagi Awam</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>ST-DBSCAN (Adaptasi)</strong></td>
+            <td><span class="badge badge-success">Stabil</span> mulai 2-3 foto</td>
+            <td><span class="badge badge-success">Aman</span> selama di bawah Eps2</td>
+            <td><span class="badge badge-success">Cocok</span> bentuk bebas/linear</td>
+            <td><span class="badge badge-success">Tinggi</span> (selisih jam &amp; km jelas)</td>
+          </tr>
+          <tr>
+            <td>Rasio Adaptif (PhotoTOC 17x)</td>
+            <td><span class="badge badge-danger">Rapuh</span> butuh jendela d=10</td>
+            <td><span class="badge badge-danger">False Positive</span> (157x &gt; 17x)</td>
+            <td><span class="badge badge-warning">Parsial</span> waktu saja</td>
+            <td><span class="badge badge-warning">Sedang</span> (rata-rata geometris)</td>
+          </tr>
+          <tr>
+            <td>Statistik IQR / k-Std</td>
+            <td><span class="badge badge-danger">Gagal</span> di 3 foto (2 jeda)</td>
+            <td><span class="badge badge-danger">False Positive</span> di burst</td>
+            <td><span class="badge badge-warning">Parsial</span> rawan bias</td>
+            <td><span class="badge badge-danger">Rendah</span> (skor z / kuartil)</td>
+          </tr>
+          <tr>
+            <td>K-Means / Median Batch</td>
+            <td><span class="badge badge-warning">Terbatas</span> harus tebak K</td>
+            <td><span class="badge badge-success">Aman</span></td>
+            <td><span class="badge badge-danger">Buruk</span> rusak saat seri 2 vs 2</td>
+            <td><span class="badge badge-warning">Sedang</span> (pusat buatan)</td>
+          </tr>
+        </tbody>
+      </table>
+
+      <h2>5. Gambaran Kasar Implementasi di ExifSense</h2>
+      <p>Sesuai prinsip arsitektur kita (satu aturan di lapisan inti forensik, lalu dibaca seragam oleh NLG, rute OSRM, CLI, Web, dan PDF), Pilar 2 akan hidup sebagai fungsi murni deterministik di <code>src/core/forensics/</code>:</p>
+
+      <pre><code>// Input: hanya foto yang sudah lolos Pilar 1 (punya EXIF capture time + GPS valid)
+interface SpatioTemporalPoint {
+  fileName: string;
+  timestampMs: number;
+  latitude: number;
+  longitude: number;
+}
+
+// Output putusan Pilar 2 di CollectiveIntelligenceResult
+interface EventCoherenceVerdict {
+  status: 'coherent' | 'outlier_separated' | 'fragmented';
+  primaryClusterFiles: string[];       // Masuk kronologi utama &amp; rute OSRM
+  outliers: Array&lt;{
+    fileName: string;
+    reason: 'temporal_outlier' | 'spatial_outlier' | 'spatiotemporal_outlier';
+    minTimeGapHoursToPrimary: number;
+    minDistanceKmToPrimary: number;
+  }&gt;;
+  clusters: string[][];                // Berguna saat status = 'fragmented' (mis. 2 vs 2)
+}</code></pre>
+
+      <details>
+        <summary>Pertanyaan Terbuka Sebelum Menulis Blueprint Pilar 2</summary>
+        <ul style="margin-top:0.5rem;">
+          <li><strong>Nilai operasional <code>Eps2</code> (batas waktu):</strong> apakah 24 jam (satu siklus harian aktivitas) atau 12 jam yang paling masuk akal sebagai batas jeda antar-foto dalam satu peristiwa?</li>
+          <li><strong>Nilai operasional <code>Eps1</code> (batas jarak) dan irisan Pilar 3:</strong> coba buka Skenario 4 di simulator di atas. Jika dua foto hanya terpaut 10 menit tetapi berjarak 300 km, apakah foto tersebut harus ditahan dulu agar Pilar 3 menangkapnya sebagai <em>impossible travel</em>, atau langsung diputus oleh Pilar 2?</li>
+          <li><strong>Perlu <code>Delta_eps</code> atau tidak:</strong> apakah cukup memakai <code>Eps1</code>, <code>Eps2</code>, dan <code>MinPts = 2</code> agar sederhana dan mudah dijelaskan di Bab III, atau perlu batas bentang total klaster?</li>
+        </ul>
+      </details>
+    </main>
+
+    <footer>
+      <span>EXIFSENSE THESIS RESEARCH VISUALIZER</span>
+      <span>ST-DBSCAN PILAR 2 EXPLAINER</span>
+    </footer>
+
+  </div>
+
+  <script>
+    // Theme toggle
+    function initTheme() {
+      const savedTheme = localStorage.getItem('report-theme');
+      const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+      const theme = savedTheme || (prefersDark ? 'dark' : 'light');
+      document.documentElement.setAttribute('data-theme', theme);
+      updateToggleText(theme);
+    }
+
+    function toggleTheme() {
+      const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
+      const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+      document.documentElement.setAttribute('data-theme', newTheme);
+      localStorage.setItem('report-theme', newTheme);
+      updateToggleText(newTheme);
+      renderSimulation();
+    }
+
+    function updateToggleText(theme) {
+      const btn = document.getElementById('theme-toggle');
+      if (btn) {
+        btn.textContent = theme === 'dark' ? '[ LIGHT ]' : '[ DARK ]';
+      }
+    }
+
+    // Real Haversine distance in km
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (deg) => (deg * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
+        Math.sin(dLon / 2) * Math.sin(dLon / 2);
+      const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+      return R * c;
+    }
+
+    // Build a full step-by-step execution trace of ST-DBSCAN (Birant & Kut, 2007 Fig. 4)
+    function traceStDbscan(points, eps1Km, eps2Hours, minPts = 2) {
+      const n = points.length;
+      const labels = new Array(n).fill(0); // 0 = unvisited, -1 = noise, >=1 = cluster id
+      const confirmedEdges = [];
+      const steps = [];
+
+      function computeProbes(idx) {
+        const probes = [];
+        for (let j = 0; j < n; j++) {
+          if (j === idx) continue;
+          const distKm = haversineKm(points[idx].lat, points[idx].lon, points[j].lat, points[j].lon);
+          const diffHours = Math.abs(points[idx].timeMs - points[j].timeMs) / (1000 * 60 * 60);
+          const passDist = distKm <= eps1Km;
+          const passTime = diffHours <= eps2Hours;
+          probes.push({
+            target: j,
+            distKm,
+            diffHours,
+            passDist,
+            passTime,
+            pass: passDist && passTime
+          });
+        }
+        return probes;
+      }
+
+      function addEdgeUnique(a, b) {
+        const keyA = Math.min(a, b);
+        const keyB = Math.max(a, b);
+        if (!confirmedEdges.some((e) => e.from === keyA && e.to === keyB)) {
+          confirmedEdges.push({ from: keyA, to: keyB });
+        }
+      }
+
+      function snapshot(phase, badgeClass, activeIdx, probes, stack, narration, finalResult = null) {
+        steps.push({
+          phase,
+          badgeClass,
+          activeIdx,
+          probes: probes ? probes.map((p) => ({ ...p })) : [],
+          stack: [...stack],
+          labels: [...labels],
+          confirmedEdges: confirmedEdges.map((e) => ({ ...e })),
+          narration,
+          finalResult
+        });
+      }
+
+      snapshot(
+        'AWAL',
+        'badge-info',
+        null,
+        [],
+        [],
+        `Seluruh ${n} foto lolos Pilar 1 (punya EXIF waktu dan GPS valid) siap diperiksa satu per satu menggunakan ST-DBSCAN dengan Eps1 = ${eps1Km} km, Eps2 = ${eps2Hours} jam, MinPts = ${minPts}.`
+      );
+
+      let clusterId = 0;
+      for (let i = 0; i < n; i++) {
+        if (labels[i] !== 0) continue;
+
+        const probes = computeProbes(i);
+        const validNeighbors = probes.filter((p) => p.pass).map((p) => p.target);
+        const neighborhoodCount = validNeighbors.length + 1; // including self
+
+        snapshot(
+          'CEK TETANGGA',
+          'badge-info',
+          i,
+          probes,
+          [],
+          `Mengunjungi ${points[i].name} (belum berklaster). Menjalankan Retrieve_Neighbors(${points[i].name}, ${eps1Km} km, ${eps2Hours} jam): ditemukan ${validNeighbors.length} foto lain yang lolos kedua syarat (total ${neighborhoodCount} titik termasuk dirinya sendiri).`
+        );
+
+        if (neighborhoodCount < minPts) {
+          labels[i] = -1;
+          snapshot(
+            'TANDAI NOISE',
+            'badge-danger',
+            i,
+            probes,
+            [],
+            `Karena jumlah titik dalam radius (${neighborhoodCount}) kurang dari MinPts (${minPts}), ${points[i].name} tidak punya tetangga yang memenuhi syarat dan ditandai sebagai NOISE (calon outlier).`
+          );
+          continue;
+        }
+
+        clusterId += 1;
+        labels[i] = clusterId;
+        const stack = [];
+        for (const nb of validNeighbors) {
+          labels[nb] = clusterId;
+          addEdgeUnique(i, nb);
+          stack.push(nb);
+        }
+
+        const nbNames = validNeighbors.map((idx) => points[idx].name).join(', ');
+        snapshot(
+          `BUAT KLASTER #${clusterId}`,
+          'badge-success',
+          i,
+          probes,
+          stack,
+          `${points[i].name} adalah CORE OBJECT (${neighborhoodCount} >= MinPts ${minPts}). Dibuat Klaster #${clusterId} berisi ${points[i].name} dan tetangganya (${nbNames}), lalu tetangga tersebut didorong ke Stack untuk ekspansi berantai.`
+        );
+
+        const expanded = new Set([i]);
+        while (stack.length > 0) {
+          const curr = stack.pop();
+          if (expanded.has(curr)) continue;
+          expanded.add(curr);
+
+          const currProbes = computeProbes(curr);
+          const currValid = currProbes.filter((p) => p.pass).map((p) => p.target);
+          const newlyAdded = [];
+
+          for (const nb of currValid) {
+            addEdgeUnique(curr, nb);
+            if (labels[nb] === 0 || labels[nb] === -1) {
+              labels[nb] = clusterId;
+              stack.push(nb);
+              newlyAdded.push(nb);
+            }
+          }
+
+          const addText = newlyAdded.length > 0
+            ? `Ditemukan anggota baru (${newlyAdded.map((idx) => points[idx].name).join(', ')}) yang ikut ditarik ke Klaster #${clusterId} dan masuk ke Stack.`
+            : `Semua tetangganya sudah berada di Klaster #${clusterId}, tidak ada anggota baru yang perlu ditarik.`;
+
+          snapshot(
+            `EKSPANSI KLASTER #${clusterId}`,
+            'badge-info',
+            curr,
+            currProbes,
+            stack,
+            `Mengambil ${points[curr].name} dari Stack untuk mengecek apakah Klaster #${clusterId} bisa meluas lebih jauh. ${addText}`
+          );
+        }
+      }
+
+      // Compute final verdict
+      const clusterMap = new Map();
+      for (let i = 0; i < n; i++) {
+        if (labels[i] > 0) {
+          if (!clusterMap.has(labels[i])) clusterMap.set(labels[i], []);
+          clusterMap.get(labels[i]).push(i);
+        }
+      }
+      const clusters = Array.from(clusterMap.entries())
+        .map(([id, indices]) => ({ id, indices }))
+        .sort((a, b) => b.indices.length - a.indices.length);
+
+      let status = 'fragmented';
+      let primaryClusterId = null;
+
+      if (clusters.length === 1 && clusters[0].indices.length === n) {
+        status = 'coherent';
+        primaryClusterId = clusters[0].id;
+      } else if (clusters.length >= 1) {
+        const topSize = clusters[0].indices.length;
+        const tiedTop = clusters.filter((c) => c.indices.length === topSize);
+        if (tiedTop.length === 1 && topSize >= 2) {
+          status = 'outlier_separated';
+          primaryClusterId = clusters[0].id;
+        } else {
+          status = 'fragmented';
+        }
+      }
+
+      const finalResult = { labels: [...labels], clusters, status, primaryClusterId };
+      let finalMsg = 'Seluruh foto selesai diperiksa dan menyatu dalam 1 klaster utama yang koheren.';
+      if (status === 'outlier_separated') {
+        finalMsg = `Seluruh foto selesai diperiksa. Klaster #${primaryClusterId} menang dengan ${clusters[0].indices.length} foto (masuk Kronologi Utama), sedangkan ${n - clusters[0].indices.length} foto sisanya dipisahkan ke "Foto di Luar Kronologi Utama".`;
+      } else if (status === 'fragmented') {
+        finalMsg = 'Seluruh foto selesai diperiksa, tetapi tidak ada satu klaster pemenang tunggal (seri atau semuanya Noise). Wasit menyatakan batch terpecah.';
+      }
+
+      snapshot(
+        'PUTUSAN AKHIR',
+        status === 'coherent' ? 'badge-success' : status === 'outlier_separated' ? 'badge-warning' : 'badge-danger',
+        null,
+        [],
+        [],
+        finalMsg,
+        finalResult
+      );
+
+      return steps;
+    }
+
+    const SCENARIOS = {
+      dstl: {
+        desc: 'Sampel nyata DSTL 2019 (5 foto di Glasgow dalam 24 menit). Jeda antar-foto bervariasi dari 6 detik sampai 15 menit (rasio 157x), jarak antar-langkah 17 m sampai 8.1 km. Perhatikan bagaimana ST-DBSCAN menyambungkan semuanya menjadi 1 klaster koheren.',
+        points: [
+          { name: '000.jpg', label: '19 Mar 2019 10:35', place: 'Glasgow Barat', timeMs: Date.parse('2019-03-19T10:35:48Z'), lat: 55.86449, lon: -4.42989, vx: 120, vy: 155 },
+          { name: '001.jpg', label: '19 Mar 2019 10:51', place: 'Glasgow Barat', timeMs: Date.parse('2019-03-19T10:51:33Z'), lat: 55.86183, lon: -4.41538, vx: 300, vy: 150 },
+          { name: '002.jpg', label: '19 Mar 2019 10:57', place: 'Glasgow Tengah', timeMs: Date.parse('2019-03-19T10:57:03Z'), lat: 55.84994, lon: -4.28731, vx: 480, vy: 135 },
+          { name: '003.jpg', label: '19 Mar 2019 11:00:13', place: 'Glasgow Timur', timeMs: Date.parse('2019-03-19T11:00:13Z'), lat: 55.86082, lon: -4.26335, vx: 650, vy: 130 },
+          { name: '004.jpg', label: '19 Mar 2019 11:00:19', place: 'Glasgow Timur', timeMs: Date.parse('2019-03-19T11:00:19Z'), lat: 55.86067, lon: -4.26341, vx: 760, vy: 128 }
+        ]
+      },
+      old_photo: {
+        desc: '5 foto kegiatan hari ini di Yogyakarta tercampur 1 foto lawas dari 2 tahun lalu di Jakarta (~430 km). Klik [ Play ] atau [ Next > ] untuk melihat old_jkt.jpg ditolak menjadi Noise lalu 5 foto Jogja saling tarik lewat Stack.',
+        points: [
+          { name: 'old_jkt.jpg', label: '10 Agu 2024 09:00', place: 'Jakarta', timeMs: Date.parse('2024-08-10T09:00:00Z'), lat: -6.17539, lon: 106.82715, vx: 110, vy: 65 },
+          { name: 'yogya_1.jpg', label: '02 Des 2026 08:15', place: 'Tugu Jogja', timeMs: Date.parse('2026-12-02T08:15:00Z'), lat: -7.78290, lon: 110.36707, vx: 370, vy: 215 },
+          { name: 'yogya_2.jpg', label: '02 Des 2026 08:40', place: 'Malioboro', timeMs: Date.parse('2026-12-02T08:40:00Z'), lat: -7.79260, lon: 110.36584, vx: 470, vy: 210 },
+          { name: 'yogya_3.jpg', label: '02 Des 2026 09:10', place: 'Keraton', timeMs: Date.parse('2026-12-02T09:10:00Z'), lat: -7.80528, lon: 110.36420, vx: 570, vy: 205 },
+          { name: 'yogya_4.jpg', label: '02 Des 2026 10:00', place: 'Taman Sari', timeMs: Date.parse('2026-12-02T10:00:00Z'), lat: -7.81007, lon: 110.35931, vx: 670, vy: 215 },
+          { name: 'yogya_5.jpg', label: '02 Des 2026 11:20', place: 'Prambanan', timeMs: Date.parse('2026-12-02T11:20:00Z'), lat: -7.75202, lon: 110.49146, vx: 770, vy: 195 }
+        ]
+      },
+      chain_expand: {
+        desc: 'Perjalanan darat bertahap Jogja -> Solo -> Ngawi -> Madiun (total ~165 km, melebihi Eps1 = 100 km). Klik [ Next > ] untuk melihat cara kerja Stack: dari Jogja hanya Solo yang lolos, lalu Solo menarik Ngawi, dan Ngawi menarik Madiun hingga keempatnya menyatu jadi 1 klaster perjalanan!',
+        points: [
+          { name: 'trip_1_jogja.jpg', label: '02 Des 2026 07:00', place: 'Yogyakarta (0 km)', timeMs: Date.parse('2026-12-02T07:00:00Z'), lat: -7.79558, lon: 110.36949, vx: 130, vy: 215 },
+          { name: 'trip_2_solo.jpg', label: '02 Des 2026 09:15', place: 'Solo (~58 km)', timeMs: Date.parse('2026-12-02T09:15:00Z'), lat: -7.57549, lon: 110.82433, vx: 340, vy: 165 },
+          { name: 'trip_3_ngawi.jpg', label: '02 Des 2026 11:45', place: 'Ngawi (~125 km)', timeMs: Date.parse('2026-12-02T11:45:00Z'), lat: -7.40380, lon: 111.44610, vx: 560, vy: 115 },
+          { name: 'trip_4_madiun.jpg', label: '02 Des 2026 13:20', place: 'Madiun (~165 km)', timeMs: Date.parse('2026-12-02T13:20:00Z'), lat: -7.62980, lon: 111.52390, vx: 760, vy: 70 }
+        ]
+      },
+      two_clusters_winner: {
+        desc: 'Dua klaster terpisah dengan pemenang jelas: 2 foto dari 2 minggu lalu di Bandung (Klaster #1) tercampur dengan 4 foto kegiatan utama hari ini di Yogyakarta (Klaster #2). Di putusan akhir, Klaster #2 (4 foto) menang sebagai Kronologi Utama dan Klaster #1 (2 foto) dikeluarkan sebagai outlier.',
+        points: [
+          { name: 'bdg_1.jpg', label: '18 Nov 2026 10:00', place: 'Gedung Sate, BDG', timeMs: Date.parse('2026-11-18T10:00:00Z'), lat: -6.90248, lon: 107.61881, vx: 130, vy: 75 },
+          { name: 'bdg_2.jpg', label: '18 Nov 2026 10:40', place: 'Braga, BDG', timeMs: Date.parse('2026-11-18T10:40:00Z'), lat: -6.91783, lon: 107.60947, vx: 245, vy: 82 },
+          { name: 'yogya_1.jpg', label: '02 Des 2026 08:15', place: 'Tugu Jogja', timeMs: Date.parse('2026-12-02T08:15:00Z'), lat: -7.78290, lon: 110.36707, vx: 455, vy: 210 },
+          { name: 'yogya_2.jpg', label: '02 Des 2026 08:50', place: 'Malioboro', timeMs: Date.parse('2026-12-02T08:50:00Z'), lat: -7.79260, lon: 110.36584, vx: 565, vy: 205 },
+          { name: 'yogya_3.jpg', label: '02 Des 2026 09:30', place: 'Keraton', timeMs: Date.parse('2026-12-02T09:30:00Z'), lat: -7.80528, lon: 110.36420, vx: 675, vy: 212 },
+          { name: 'yogya_4.jpg', label: '02 Des 2026 10:20', place: 'Prambanan', timeMs: Date.parse('2026-12-02T10:20:00Z'), lat: -7.75202, lon: 110.49146, vx: 785, vy: 192 }
+        ]
+      },
+      split_tie: {
+        desc: 'Batch terbelah seri: 2 foto bulan lalu di Jakarta dan 2 foto hari ini di Bali (~960 km). Perhatikan bagaimana ST-DBSCAN membentuk Klaster #1 (2 foto) dan Klaster #2 (2 foto), lalu wasit menolak menebak pemenang karena seri.',
+        points: [
+          { name: 'jkt_1.jpg', label: '05 Nov 2026 14:00', place: 'Monas, Jakarta', timeMs: Date.parse('2026-11-05T14:00:00Z'), lat: -6.17539, lon: 106.82715, vx: 170, vy: 95 },
+          { name: 'jkt_2.jpg', label: '05 Nov 2026 14:35', place: 'Kota Tua, Jakarta', timeMs: Date.parse('2026-11-05T14:35:00Z'), lat: -6.13520, lon: 106.81330, vx: 290, vy: 90 },
+          { name: 'bali_1.jpg', label: '02 Des 2026 16:00', place: 'Kuta, Bali', timeMs: Date.parse('2026-12-02T16:00:00Z'), lat: -8.71849, lon: 115.16863, vx: 580, vy: 210 },
+          { name: 'bali_2.jpg', label: '02 Des 2026 16:45', place: 'Seminyak, Bali', timeMs: Date.parse('2026-12-02T16:45:00Z'), lat: -8.69130, lon: 115.16820, vx: 700, vy: 205 }
+        ]
+      },
+      p2_vs_p3: {
+        desc: 'Kasus irisan Pilar 2 vs Pilar 3: 4 foto di Yogyakarta, tetapi foto ke-3 (jam 08:50, cuma 10 menit setelah foto ke-2) tercatat di Surabaya (~265 km). Coba jalankan step-by-step sambil geser Eps1 di bawah vs di atas 265 km!',
+        points: [
+          { name: 'yogya_a.jpg', label: '02 Des 2026 08:20', place: 'Tugu Jogja', timeMs: Date.parse('2026-12-02T08:20:00Z'), lat: -7.78290, lon: 110.36707, vx: 150, vy: 210 },
+          { name: 'yogya_b.jpg', label: '02 Des 2026 08:40', place: 'Malioboro', timeMs: Date.parse('2026-12-02T08:40:00Z'), lat: -7.79260, lon: 110.36584, vx: 300, vy: 205 },
+          { name: 'sby_jump.jpg', label: '02 Des 2026 08:50', place: 'Surabaya (265 km!)', timeMs: Date.parse('2026-12-02T08:50:00Z'), lat: -7.25747, lon: 112.75209, vx: 450, vy: 65 },
+          { name: 'yogya_c.jpg', label: '02 Des 2026 09:05', place: 'Keraton', timeMs: Date.parse('2026-12-02T09:05:00Z'), lat: -7.80528, lon: 110.36420, vx: 600, vy: 200 },
+          { name: 'yogya_d.jpg', label: '02 Des 2026 09:30', place: 'Taman Sari', timeMs: Date.parse('2026-12-02T09:30:00Z'), lat: -7.81007, lon: 110.35931, vx: 750, vy: 210 }
+        ]
+      }
+    };
+
+    let activeScenarioKey = 'old_photo';
+    let currentSteps = [];
+    let currentStepIdx = 0;
+    let playTimer = null;
+
+    function getCssVar(name) {
+      return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    function formatGap(hours) {
+      if (hours < 1) return Math.round(hours * 60) + ' mnt';
+      if (hours < 48) return hours.toFixed(1) + ' jam';
+      return Math.round(hours / 24) + ' hari';
+    }
+
+    function formatDist(km) {
+      if (km < 1) return Math.round(km * 1000) + ' m';
+      return km < 10 ? km.toFixed(1) + ' km' : Math.round(km) + ' km';
+    }
+
+    function stopPlayback() {
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      const playBtn = document.getElementById('btn-play');
+      if (playBtn) playBtn.textContent = '[ Play ]';
+    }
+
+    function rebuildTrace(jumpToEnd = false) {
+      stopPlayback();
+      const eps1 = Number(document.getElementById('eps1-slider').value);
+      const eps2 = Number(document.getElementById('eps2-slider').value);
+      document.getElementById('eps1-val').textContent = eps1 + ' km';
+      document.getElementById('eps2-val').textContent = eps2 + ' jam';
+
+      const scenario = SCENARIOS[activeScenarioKey];
+      document.getElementById('scenario-desc').textContent = scenario.desc;
+      currentSteps = traceStDbscan(scenario.points, eps1, eps2, 2);
+      currentStepIdx = jumpToEnd ? currentSteps.length - 1 : 0;
+      renderSimulation();
+    }
+
+    function renderSimulation() {
+      if (currentSteps.length === 0) return;
+
+      const eps1 = Number(document.getElementById('eps1-slider').value);
+      const eps2 = Number(document.getElementById('eps2-slider').value);
+      const scenario = SCENARIOS[activeScenarioKey];
+      const pts = scenario.points;
+      const step = currentSteps[currentStepIdx];
+      const finalStep = currentSteps[currentSteps.length - 1];
+      const isFinal = currentStepIdx === currentSteps.length - 1;
+
+      // Update step controls
+      document.getElementById('step-counter').textContent = `Langkah ${currentStepIdx + 1} / ${currentSteps.length}`;
+      document.getElementById('btn-prev').disabled = currentStepIdx === 0;
+      document.getElementById('btn-next').disabled = isFinal;
+
+      const cSuccess = getCssVar('--success');
+      const cWarning = getCssVar('--warning');
+      const cDanger = getCssVar('--danger');
+      const cInfo = getCssVar('--info');
+      const cMuted = getCssVar('--text-muted');
+      const cDim = getCssVar('--text-dim');
+      const cMain = getCssVar('--text-main');
+      const cBorder = getCssVar('--border-color');
+
+      // Render SVG
+      const svg = document.getElementById('sim-svg');
+      let html = '';
+
+      // Axes
+      html += `<line x1="50" y1="255" x2="840" y2="255" stroke="${cBorder}" stroke-width="1.5" />`;
+      html += `<line x1="50" y1="25" x2="50" y2="255" stroke="${cBorder}" stroke-width="1.5" />`;
+      html += `<text x="445" y="285" fill="${cMuted}" font-size="11" text-anchor="middle">URUTAN WAKTU EXIF (KRONOLOGIS) --></text>`;
+      html += `<text x="20" y="140" fill="${cMuted}" font-size="11" text-anchor="middle" transform="rotate(-90 20 140)">WILAYAH / LOKASI GPS</text>`;
+
+      // Confirmed cluster edges so far
+      for (const edge of step.confirmedEdges) {
+        const a = pts[edge.from];
+        const b = pts[edge.to];
+        html += `<line x1="${a.vx}" y1="${a.vy}" x2="${b.vx}" y2="${b.vy}" stroke="${cSuccess}" stroke-width="2" stroke-opacity="0.45" />`;
+      }
+
+      // Active probe lines from activeIdx
+      if (step.activeIdx !== null && step.probes.length > 0) {
+        const src = pts[step.activeIdx];
+        for (const pr of step.probes) {
+          const dst = pts[pr.target];
+          const strokeColor = pr.pass ? cInfo : cDanger;
+          const dash = pr.pass ? '6,4' : '2,5';
+          const opacity = pr.pass ? '0.9' : '0.32';
+          html += `<line x1="${src.vx}" y1="${src.vy}" x2="${dst.vx}" y2="${dst.vy}" stroke="${strokeColor}" stroke-width="${pr.pass ? 2.2 : 1.3}" stroke-dasharray="${dash}" stroke-opacity="${opacity}" />`;
+        }
+      }
+
+      // Nodes
+      pts.forEach((p, idx) => {
+        const lbl = step.labels[idx];
+        const isActive = step.activeIdx === idx;
+        const inStack = step.stack.includes(idx);
+
+        let fill = cDim;
+        if (lbl === -1) {
+          fill = cDanger;
+        } else if (lbl > 0) {
+          if (isFinal && finalStep.finalResult.primaryClusterId !== null) {
+            fill = lbl === finalStep.finalResult.primaryClusterId ? cSuccess : cWarning;
+          } else {
+            fill = lbl === 1 ? cSuccess : cWarning;
+          }
+        }
+
+        if (isActive) {
+          html += `<circle class="active-halo" cx="${p.vx}" cy="${p.vy}" r="18" fill="none" stroke="${cInfo}" stroke-width="2" stroke-dasharray="4,3" />`;
+        } else if (inStack) {
+          html += `<circle cx="${p.vx}" cy="${p.vy}" r="15" fill="none" stroke="${cInfo}" stroke-width="1.5" stroke-opacity="0.7" />`;
+        }
+
+        html += `<circle cx="${p.vx}" cy="${p.vy}" r="11" fill="${fill}" fill-opacity="${lbl === 0 ? 0.15 : 0.25}" stroke="${fill}" stroke-width="2.5" />`;
+        html += `<circle cx="${p.vx}" cy="${p.vy}" r="4" fill="${fill}" />`;
+        html += `<text x="${p.vx}" y="${p.vy - 18}" fill="${cMain}" font-size="11" font-weight="600" text-anchor="middle">${p.name}</text>`;
+        html += `<text x="${p.vx}" y="${p.vy + 25}" fill="${cMuted}" font-size="10" text-anchor="middle">${p.place}</text>`;
+      });
+
+      svg.innerHTML = html;
+
+      // Render Step Inspector
+      const phaseBadge = document.getElementById('step-phase-badge');
+      phaseBadge.className = `badge ${step.badgeClass}`;
+      phaseBadge.textContent = step.phase;
+      document.getElementById('step-narration').textContent = step.narration;
+
+      const stackView = document.getElementById('stack-view');
+      if (step.stack.length === 0) {
+        stackView.innerHTML = '<span style="font-size:0.78rem; color:var(--text-dim);">[ Stack kosong ]</span>';
+      } else {
+        stackView.innerHTML = step.stack
+          .map((idx) => `<span class="stack-pill">${pts[idx].name}</span>`)
+          .join('');
+      }
+
+      const probeTarget = document.getElementById('probe-target-label');
+      const probeList = document.getElementById('probe-list');
+      if (step.activeIdx === null || step.probes.length === 0) {
+        probeTarget.textContent = '-';
+        probeList.innerHTML = '<li style="color:var(--text-dim);">Belum ada foto yang sedang dicek tetangganya di langkah ini. Klik [ Next &gt; ] atau [ Play ].</li>';
+      } else {
+        probeTarget.textContent = `Dari ${pts[step.activeIdx].name}`;
+        probeList.innerHTML = step.probes.map((pr) => {
+          const targetName = pts[pr.target].name;
+          const distTag = `<span style="color:${pr.passDist ? 'var(--success)' : 'var(--danger)'};">${formatDist(pr.distKm)}</span>`;
+          const timeTag = `<span style="color:${pr.passTime ? 'var(--success)' : 'var(--danger)'};">${formatGap(pr.diffHours)}</span>`;
+          const statusBadge = pr.pass
+            ? '<span class="badge badge-success">LOLOS</span>'
+            : '<span class="badge badge-danger">GAGAL</span>';
+          return `<li><span><code>${targetName}</code> (${distTag}, ${timeTag})</span>${statusBadge}</li>`;
+        }).join('');
+      }
+
+      // Render Verdict Box
+      const vbox = document.getElementById('verdict-box');
+      if (!isFinal) {
+        vbox.innerHTML = `
+          <div class="verdict-header">
+            <strong>Putusan Wasit Pilar 2</strong>
+            <span class="badge">SEDANG MEMPROSES (${currentStepIdx + 1}/${currentSteps.length})</span>
+          </div>
+          <div style="font-size:0.84rem; color:var(--text-muted);">Lanjutkan sampai langkah terakhir atau klik <strong>[ Hasil Akhir ]</strong> untuk melihat putusan final Wasit.</div>
+        `;
+      } else {
+        const res = finalStep.finalResult;
+        let badgeClass = 'badge-success';
+        let statusLabel = 'KOHEREN (1 PERISTIWA UTAMA)';
+        let explanation = 'Seluruh foto terhubung dalam satu klaster spasio-temporal. Semua foto masuk kronologi utama dan perhitungan rute OSRM.';
+
+        if (res.status === 'outlier_separated') {
+          badgeClass = 'badge-warning';
+          statusLabel = 'OUTLIER TERDETEKSI & DIPISAHKAN';
+          const mainCount = res.clusters[0].indices.length;
+          const outCount = pts.length - mainCount;
+          explanation = `Ditemukan 1 klaster pemenang (${mainCount} foto) sebagai kronologi utama, dan ${outCount} foto outlier dikeluarkan ke "Foto di Luar Kronologi Utama" agar tidak merusak durasi dan jarak rute.`;
+        } else if (res.status === 'fragmented') {
+          badgeClass = 'badge-danger';
+          statusLabel = 'TERPECAH / TIDAK MEMBENTUK SATU PERISTIWA';
+          explanation = 'Tidak ada satu klaster mayoritas tunggal (klaster seri atau semua foto berdiri sendiri sebagai noise). Wasit tidak memilih sepihak dan menyatakan batch terpecah.';
+        }
+
+        let p3Note = '';
+        if (activeScenarioKey === 'p2_vs_p3') {
+          if (eps1 < 265) {
+            p3Note = '<div style="margin-top:0.5rem; font-size:0.82rem; color:var(--warning);">Catatan Irisan Pilar 3: Karena Eps1 &lt; 265 km, foto sby_jump.jpg langsung dikeluarkan sebagai outlier spasial di Pilar 2. Jika foto ini ingin ditangkap sebagai Impossible Travel (~1.590 km/jam) di Pilar 3, kita perlu aturan bahwa foto yang dekat secara waktu (&lt;= Eps2) tetap diteruskan ke pemeriksaan kecepatan Pilar 3.</div>';
+          } else {
+            p3Note = '<div style="margin-top:0.5rem; font-size:0.82rem; color:var(--info);">Catatan Irisan Pilar 3: Karena Eps1 &gt;= 265 km, foto sby_jump.jpg tetap masuk kronologi utama dan nantinya akan langsung ditandai sebagai Impossible Travel oleh Pilar 3.</div>';
+          }
+        }
+
+        vbox.innerHTML = `
+          <div class="verdict-header">
+            <strong>Putusan Wasit Pilar 2</strong>
+            <span class="badge ${badgeClass}">${statusLabel}</span>
+          </div>
+          <div style="font-size:0.85rem; color:var(--text-main);">${explanation}</div>
+          ${p3Note}
+        `;
+      }
+
+      // Render Photo Table
+      const tbody = document.getElementById('photo-table-body');
+      const res = finalStep.finalResult;
+      const primaryIndices = (isFinal && res.primaryClusterId)
+        ? res.clusters.find((c) => c.id === res.primaryClusterId).indices
+        : [];
+
+      tbody.innerHTML = pts.map((p, idx) => {
+        const lbl = step.labels[idx];
+        let clusterBadge = '<span class="badge">Belum Dicek</span>';
+        let roleText = 'Menunggu evaluasi ST-DBSCAN';
+
+        if (lbl === -1) {
+          clusterBadge = '<span class="badge badge-danger">Noise</span>';
+          roleText = isFinal ? 'Masuk "Foto di Luar Kronologi Utama"' : 'Ditandai Noise (tidak cukup tetangga)';
+        } else if (lbl > 0) {
+          if (isFinal) {
+            if (lbl === res.primaryClusterId) {
+              clusterBadge = `<span class="badge badge-success">Klaster #${lbl} (Utama)</span>`;
+              roleText = 'Masuk Kronologi Utama & Rute OSRM';
+            } else {
+              clusterBadge = `<span class="badge badge-warning">Klaster #${lbl}</span>`;
+              roleText = res.status === 'fragmented'
+                ? 'Terpecah (tidak ada klaster pemenang)'
+                : 'Klaster minoritas -> Masuk "Foto di Luar Kronologi Utama"';
+            }
+          } else {
+            clusterBadge = `<span class="badge ${lbl === 1 ? 'badge-success' : 'badge-warning'}">Klaster #${lbl}</span>`;
+            roleText = 'Masuk anggota Klaster #' + lbl;
+          }
+        }
+
+        if (isFinal && res.status === 'outlier_separated' && lbl !== res.primaryClusterId && primaryIndices.length > 0) {
+          let minDist = Infinity;
+          let minHours = Infinity;
+          for (const pi of primaryIndices) {
+            const d = haversineKm(p.lat, p.lon, pts[pi].lat, pts[pi].lon);
+            const h = Math.abs(p.timeMs - pts[pi].timeMs) / (1000 * 60 * 60);
+            if (d < minDist) minDist = d;
+            if (h < minHours) minHours = h;
+          }
+          roleText += ` (terdekat: ${formatDist(minDist)}, ${formatGap(minHours)})`;
+        }
+
+        return `
+          <tr style="${step.activeIdx === idx ? 'background-color:var(--info-bg);' : ''}">
+            <td><code>${p.name}</code></td>
+            <td>${p.label}</td>
+            <td>${p.place}</td>
+            <td>${clusterBadge}</td>
+            <td>${roleText}</td>
+          </tr>
+        `;
+      }).join('');
+    }
+
+    // Event bindings
+    document.querySelectorAll('#scenario-buttons .sim-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#scenario-buttons .sim-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeScenarioKey = btn.dataset.scenario;
+        rebuildTrace(false);
+      });
+    });
+
+    document.getElementById('eps1-slider').addEventListener('input', () => rebuildTrace(true));
+    document.getElementById('eps2-slider').addEventListener('input', () => rebuildTrace(true));
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      stopPlayback();
+      currentStepIdx = 0;
+      renderSimulation();
+    });
+
+    document.getElementById('btn-prev').addEventListener('click', () => {
+      stopPlayback();
+      if (currentStepIdx > 0) {
+        currentStepIdx -= 1;
+        renderSimulation();
+      }
+    });
+
+    document.getElementById('btn-next').addEventListener('click', () => {
+      stopPlayback();
+      if (currentStepIdx < currentSteps.length - 1) {
+        currentStepIdx += 1;
+        renderSimulation();
+      }
+    });
+
+    document.getElementById('btn-final').addEventListener('click', () => {
+      stopPlayback();
+      currentStepIdx = currentSteps.length - 1;
+      renderSimulation();
+    });
+
+    document.getElementById('btn-play').addEventListener('click', () => {
+      if (playTimer) {
+        stopPlayback();
+        return;
+      }
+      if (currentStepIdx >= currentSteps.length - 1) {
+        currentStepIdx = 0;
+        renderSimulation();
+      }
+      document.getElementById('btn-play').textContent = '[ Pause ]';
+      playTimer = setInterval(() => {
+        if (currentStepIdx < currentSteps.length - 1) {
+          currentStepIdx += 1;
+          renderSimulation();
+        } else {
+          stopPlayback();
+        }
+      }, 1500);
+    });
+
+    initTheme();
+    rebuildTrace(false);
+  </script>
+</body>
+</html>

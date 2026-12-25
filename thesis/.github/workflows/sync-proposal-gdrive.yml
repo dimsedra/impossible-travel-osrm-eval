@@ -1,0 +1,60 @@
+name: Sync Proposal to Google Drive
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "proposal/proposal_penelitian.md"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install Google Drive client
+        run: pip install --quiet google-api-python-client google-auth
+
+      - name: Update Google Drive Markdown file
+        env:
+          GDRIVE_SERVICE_ACCOUNT_JSON: ${{ secrets.GDRIVE_SERVICE_ACCOUNT_JSON }}
+          GDRIVE_FILE_ID: ${{ secrets.GDRIVE_FILE_ID }}
+        run: |
+          python - << 'EOF'
+          import json
+          import os
+          from google.oauth2 import service_account
+          from googleapiclient.discovery import build
+          from googleapiclient.http import MediaFileUpload
+
+          creds_info = json.loads(os.environ["GDRIVE_SERVICE_ACCOUNT_JSON"])
+          creds = service_account.Credentials.from_service_account_info(
+              creds_info,
+              scopes=["https://www.googleapis.com/auth/drive"],
+          )
+          service = build("drive", "v3", credentials=creds)
+
+          media = MediaFileUpload(
+              "proposal/proposal_penelitian.md",
+              mimetype="text/markdown",
+              resumable=False,
+          )
+          updated = (
+              service.files()
+              .update(
+                  fileId=os.environ["GDRIVE_FILE_ID"],
+                  media_body=media,
+                  supportsAllDrives=True,
+              )
+              .execute()
+          )
+          print(f"Synced proposal to Google Drive file ID: {updated['id']}")
+          EOF

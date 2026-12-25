@@ -22,5 +22,5 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Nested repositories
-thesis/
+# Local reference PDFs (kept out of git)
+thesis/literature/papers/
