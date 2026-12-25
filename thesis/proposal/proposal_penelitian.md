@@ -5,9 +5,8 @@ status: draft-v2
 date: 2026-12-14
 aligned_with:
   - thesis/decisions/adr_004_focus_impossible_travel_osrm_duration.md
-  - thesis/evaluation/falsifiable_claims_and_metrics.md
   - thesis/evaluation/dstl_audit_and_osrm_baseline.md
-  - thesis/evaluation/data_split_plan.md
+  - thesis/evaluation/evaluation_protocol.md
 ---
 
 # PROPOSAL PENELITIAN
